@@ -107,7 +107,7 @@ $lienNav = static function (array $item) use ($estActif): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="SkillSwap Campus — la banque du temps des étudiants de l’EST Béni Mellal. Donnez une heure de votre savoir, recevez une heure pour apprendre.">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f4f2ec" id="meta-theme">
+  <meta name="theme-color" content="#f1efff" id="meta-theme">
   <meta name="application-name" content="SkillSwap Campus">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -237,6 +237,13 @@ $lienNav = static function (array $item) use ($estActif): string {
         <?= messages_flash() ?>
         <?= $contenu ?>
       </div>
+      <footer class="pied-app">
+        <span>SkillSwap Campus · <b>1 h = 1 h</b></span>
+        <span class="pied-app-liens">
+          <a href="<?= e(url('/bienvenue')) ?>">Accueil public</a>
+          <a href="<?= e(url('/apk/SkillSwap-Campus.apk')) ?>" download>Télécharger l’APK</a>
+        </span>
+      </footer>
     </main>
 
     <nav class="nav-mobile" aria-label="Navigation rapide">
@@ -256,6 +263,15 @@ $lienNav = static function (array $item) use ($estActif): string {
     <?php require __DIR__ . '/partiels/logo.php'; ?>
     <span><strong>SkillSwap</strong><small>Campus · banque du temps</small></span>
   </a>
+  <nav class="liens-publiques" aria-label="Navigation publique">
+    <a href="<?= e(url('/bienvenue')) ?>">Accueil</a>
+    <a href="<?= e(url('/catalogue')) ?>">Catalogue</a>
+    <a href="<?= e(url('/bienvenue#titre-methode')) ?>">Comment ça marche</a>
+    <button type="button" class="lien-public-assistant" data-assistant-ouvrir
+            aria-expanded="false" aria-controls="assistant-panneau">
+      <?= icone('etincelle', 15) ?> Assistant
+    </button>
+  </nav>
   <div class="actions-publiques">
     <?= bouton_theme() ?>
     <?php if ($chemin === '/connexion'): ?>
@@ -275,7 +291,23 @@ $lienNav = static function (array $item) use ($estActif): string {
     <?= $contenu ?>
   </div>
 </main>
+<footer class="pied-public" aria-label="Pied de page">
+  <div class="pied-public-inner">
+    <div class="pied-public-marque">
+      <strong>SkillSwap Campus</strong>
+      <small>Échanger, apprendre et progresser ensemble.</small>
+    </div>
+    <nav class="pied-public-liens" aria-label="Liens de pied de page">
+      <a href="<?= e(url('/bienvenue')) ?>">Accueil</a>
+      <a href="<?= e(url('/catalogue')) ?>">Catalogue</a>
+      <a href="<?= e(url('/apk/SkillSwap-Campus.apk')) ?>" download>Télécharger l’APK</a>
+      <a href="<?= e(url('/connexion')) ?>">Se connecter</a>
+    </nav>
+    <p class="pied-public-note">1 h donnée = 1 h reçue · Zéro paiement · EST Béni Mellal</p>
+  </div>
+</footer>
 <?php endif; ?>
+<?php require __DIR__ . '/partiels/assistant.php'; ?>
 <script src="<?= e(url('/js/skillswap.js')) ?>"></script>
 </body>
 </html>

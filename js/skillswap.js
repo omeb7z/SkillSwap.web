@@ -16,7 +16,7 @@
   function appliquerTheme(theme, memoriser) {
     racine.dataset.theme = theme;
     racine.style.colorScheme = theme;
-    if (metaTheme) metaTheme.setAttribute("content", theme === "dark" ? "#0f0e1a" : "#f4f2ec");
+    if (metaTheme) metaTheme.setAttribute("content", theme === "dark" ? "#0f0e19" : "#f1efff");
     if (memoriser) {
       try { localStorage.setItem(CLE_THEME, theme); } catch (e) {}
     }
@@ -446,4 +446,227 @@
         .catch(function () { /* L'application reste utilisable sans service worker. */ });
     });
   }
+})();
+
+/* ---------- Assistant local : réponses déterministes, sans service externe ---------- */
+(function () {
+  "use strict";
+
+  const racine = document.querySelector("[data-assistant]");
+  if (!racine) return;
+
+  const panneau = racine.querySelector(".assistant-panneau");
+  const ouvertures = Array.from(document.querySelectorAll("[data-assistant-ouvrir]"));
+  const fermeture = racine.querySelector("[data-assistant-fermer]");
+  const journal = racine.querySelector("[data-assistant-journal]");
+  const formulaire = racine.querySelector("[data-assistant-form]");
+  const saisie = racine.querySelector("[data-assistant-saisie]");
+  const connecte = racine.dataset.connecte === "1";
+  const base = (document.body.dataset.base || "/").replace(/\/?$/, "/");
+
+  if (!panneau || !journal || !formulaire || !saisie) return;
+
+  function adresse(chemin) {
+    return base + String(chemin).replace(/^\//, "");
+  }
+
+  function normaliser(texte) {
+    return String(texte || "")
+      .toLowerCase()
+      .replace(/œ/g, "oe")
+      .replace(/æ/g, "ae")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[’']/g, " ")
+      .replace(/[^a-z0-9]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  const liensCompte = connecte
+    ? [
+        { href: "/portefeuille", libelle: "Mon portefeuille" },
+        { href: "/demandes", libelle: "Mes demandes" }
+      ]
+    : [
+        { href: "/inscription", libelle: "Créer un compte" },
+        { href: "/connexion", libelle: "Se connecter" }
+      ];
+
+  function reponse(texte, liens) {
+    return { texte: texte, liens: liens || [] };
+  }
+
+  const regles = [
+    { mots: ["bonjour", "bonsoir", "salut", "hello", "coucou"],
+      valeur: reponse("Bonjour ! Je peux vous expliquer comment réserver une séance, gagner des heures, publier une offre ou installer l’application Android. Que souhaitez-vous savoir ?") },
+    { mots: ["qui es tu", "qui ets tu", "tu es qui", "assistant", "robot", "intelligence artificielle", "ia"],
+      valeur: reponse("Je suis l’assistant local de SkillSwap Campus. Je réponds avec les informations du site, sans envoyer vos messages à un service extérieur et sans générer de réponse par IA distante.") },
+    { mots: ["apk", "android", "application mobile", "telecharger", "telechargement", "installer"],
+      valeur: reponse("L’application Android est disponible au format APK, directement depuis le site. Aucun magasin d’applications n’est nécessaire.", [
+        { href: "/apk/SkillSwap-Campus.apk", libelle: "Télécharger l’APK", telecharger: true },
+        { href: "/bienvenue", libelle: "Voir l’accueil" }
+      ]) },
+    { mots: ["2 h", "2h", "deux heures", "bienvenue", "bonus", "inscription", "creer un compte", "creer mon compte", "nouveau compte", "s inscrire"],
+      valeur: reponse("L’inscription est gratuite et réservée au campus. Chaque nouveau compte reçoit 2 h de bienvenue pour réserver ses premières séances. Un même compte permet d’animer et d’apprendre.", [
+        { href: "/inscription", libelle: "Créer mon compte" },
+        { href: "/connexion", libelle: "Se connecter" }
+      ]) },
+    { mots: ["reserver", "reservation", "demande de seance", "demander une seance", "creneau", "planning"],
+      valeur: reponse("Ouvrez le catalogue, choisissez une offre puis un créneau, et envoyez une demande. L’intervenant accepte ou refuse. Une fois acceptée, l’heure est bloquée jusqu’à la séance.", [
+        { href: "/catalogue", libelle: "Explorer le catalogue" },
+        ...(connecte ? [{ href: "/demandes", libelle: "Suivre mes demandes" }] : [])
+      ]) },
+    { mots: ["publier", "proposer", "proposer une seance", "offre", "enseigner", "animer", "donner une seance", "transmettre"],
+      valeur: reponse("Depuis « Mes offres », choisissez « Proposer une séance ». Décrivez la compétence, le niveau, les créneaux et le mode (présentiel ou distance), puis publiez l’offre.", [
+        { href: "/mes-offres", libelle: "Gérer mes offres" },
+        { href: "/offres/nouvelle", libelle: "Proposer une séance" }
+      ]) },
+    { mots: ["gagner", "gagne", "heures", "heure", "credit", "solde", "portefeuille", "monnaie", "echanger", "temps"],
+      valeur: reponse("Le principe est simple : 1 h donnée = 1 h reçue. Chaque heure animée crédite votre portefeuille, puis vous l’utilisez pour réserver la séance d’un autre étudiant. Les 2 h de bienvenue sont offertes à l’inscription.", [
+        ...liensCompte,
+        { href: "/bienvenue", libelle: "Comprendre le principe" }
+      ]) },
+    { mots: ["annuler", "annulation", "annule", "report", "reporter"],
+      valeur: reponse("Ouvrez la réservation concernée depuis « Demandes » ou « Planning », puis utilisez l’action d’annulation prévue. Les heures bloquées sont restituées lorsque l’annulation est autorisée par le statut de la séance.", [
+        { href: "/demandes", libelle: "Ouvrir mes demandes" },
+        { href: "/planning", libelle: "Voir mon planning" }
+      ]) },
+    { mots: ["litige", "probleme", "souci", "contestation", "remboursement", "signaler", "desaccord"],
+      valeur: reponse("Pour une séance qui pose problème, ouvrez la réservation et choisissez « Signaler un litige ». Expliquez la situation : l’administration du campus pourra examiner le dossier et décider d’une restitution des heures.", [
+        { href: "/demandes", libelle: "Mes réservations" }
+      ]) },
+    { mots: ["mot de passe", "password", "connexion", "connecter", "identifiant", "compte bloque", "oubli"],
+      valeur: reponse("Utilisez votre adresse électronique et votre mot de passe sur la page de connexion. Si vous êtes connecté, vous pouvez le modifier depuis « Mon profil ». En cas d’oubli, contactez l’administration du campus pour une réinitialisation.", [
+        { href: "/connexion", libelle: "Page de connexion" },
+        ...(connecte ? [{ href: "/profil", libelle: "Mon profil" }] : [])
+      ]) },
+    { mots: ["suggestion", "pour moi", "recommande", "recommandation", "personnalise"],
+      valeur: reponse("La page « Pour moi » propose des séances choisies selon vos compétences et vos envies. Complétez vos talents et vos matières dans votre profil pour affiner les suggestions.", [
+        { href: "/suggestions", libelle: "Voir mes suggestions" },
+        { href: "/profil", libelle: "Mettre à jour mon profil" }
+      ]) },
+    { mots: ["catalogue", "chercher", "recherche", "trouver une seance", "explorer", "filtrer"],
+      valeur: reponse("Le catalogue regroupe les offres publiées par les étudiants. Vous pouvez filtrer par compétence, catégorie, niveau, date ou mode, puis ouvrir une fiche pour réserver.", [
+        { href: "/catalogue", libelle: "Ouvrir le catalogue" }
+      ]) },
+    { mots: ["admin", "administration", "contact", "contacter", "assistance", "support", "humain", "responsable"],
+      valeur: reponse("L’administration du campus gère les comptes, les offres et les litiges. Pour une séance, le formulaire de litige est le canal le plus direct. Pour un problème de compte, contactez le responsable SkillSwap de l’EST Béni Mellal.") },
+    { mots: ["donnee", "donnees", "confidentialite", "securite", "prive", "rgpd"],
+      valeur: reponse("Vos données restent sur le serveur du campus. L’assistant ne transmet rien à l’extérieur, et l’application ne met jamais les pages connectées en cache hors ligne.") },
+    { mots: ["merci", "super", "parfait", "genial"],
+      valeur: reponse("Avec plaisir ! Si vous avez une autre question sur les séances ou votre portefeuille, je suis là.") },
+    { mots: ["au revoir", "bye", "a bientot", "bonne journee"],
+      valeur: reponse("À bientôt sur SkillSwap Campus !") }
+  ];
+
+  function chercherReponse(question) {
+    const q = normaliser(question);
+    if (!q) return reponse("Écrivez une question, par exemple « Comment réserver une séance ? ».");
+    for (let i = 0; i < regles.length; i += 1) {
+      const regle = regles[i];
+      if (regle.mots.some(function (mot) { return q.indexOf(normaliser(mot)) !== -1; })) {
+        return regle.valeur;
+      }
+    }
+    return reponse("Je n’ai pas trouvé de réponse précise. Essayez « Comment réserver une séance ? », « Comment gagner des heures ? » ou « Télécharger l’APK ». Vous pouvez aussi explorer le catalogue.", [
+      { href: "/catalogue", libelle: "Explorer le catalogue" },
+      { href: "/bienvenue", libelle: "Découvrir le site" }
+    ]);
+  }
+
+  function defiler() {
+    journal.scrollTop = journal.scrollHeight;
+  }
+
+  function limiterJournal() {
+    while (journal.children.length > 28) journal.removeChild(journal.firstElementChild);
+  }
+
+  function ajouterMessage(type, texte, liens) {
+    const bloc = document.createElement("div");
+    bloc.className = "assistant-message assistant-message--" + type;
+    const paragraphe = document.createElement("p");
+    paragraphe.textContent = texte;
+    bloc.appendChild(paragraphe);
+
+    if (liens && liens.length) {
+      const liste = document.createElement("div");
+      liste.className = "assistant-liens";
+      liens.forEach(function (lien) {
+        const a = document.createElement("a");
+        a.href = adresse(lien.href);
+        a.textContent = lien.libelle;
+        if (lien.telecharger) a.setAttribute("download", "");
+        liste.appendChild(a);
+      });
+      bloc.appendChild(liste);
+    }
+
+    journal.appendChild(bloc);
+    limiterJournal();
+    defiler();
+  }
+
+  function envoyer(question) {
+    const texte = String(question || "").trim();
+    if (!texte) return;
+    ajouterMessage("moi", texte);
+    const resultat = chercherReponse(texte);
+    ajouterMessage("bot", resultat.texte, resultat.liens);
+    saisie.value = "";
+    saisie.focus();
+  }
+
+  function estOuvert() {
+    return racine.dataset.ouvert === "true";
+  }
+
+  function ouvrir() {
+    panneau.hidden = false;
+    racine.dataset.ouvert = "true";
+    ouvertures.forEach(function (bouton) { bouton.setAttribute("aria-expanded", "true"); });
+    window.requestAnimationFrame(function () { saisie.focus(); });
+    defiler();
+  }
+
+  function fermer(rendreFocus) {
+    panneau.hidden = true;
+    racine.dataset.ouvert = "false";
+    ouvertures.forEach(function (bouton) { bouton.setAttribute("aria-expanded", "false"); });
+    if (rendreFocus && ouvertures[0]) ouvertures[0].focus();
+  }
+
+  ouvertures.forEach(function (bouton) {
+    bouton.addEventListener("click", function () {
+      if (estOuvert()) fermer(true); else ouvrir();
+    });
+  });
+
+  if (fermeture) {
+    fermeture.addEventListener("click", function () { fermer(true); });
+  }
+
+  formulaire.addEventListener("submit", function (evenement) {
+    evenement.preventDefault();
+    envoyer(saisie.value);
+  });
+
+  racine.querySelectorAll("[data-assistant-question]").forEach(function (bouton) {
+    bouton.addEventListener("click", function () {
+      envoyer(bouton.getAttribute("data-assistant-question") || bouton.textContent);
+    });
+  });
+
+  document.addEventListener("keydown", function (evenement) {
+    if (evenement.key === "Escape" && estOuvert()) {
+      fermer(true);
+    }
+  });
+
+  document.addEventListener("click", function (evenement) {
+    if (!estOuvert() || racine.contains(evenement.target)
+      || (evenement.target instanceof Element && evenement.target.closest("[data-assistant-ouvrir]"))) return;
+    fermer(false);
+  });
 })();

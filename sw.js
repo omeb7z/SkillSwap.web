@@ -3,13 +3,17 @@
    Les pages authentifiées et les réponses PHP ne sont jamais conservées. */
 "use strict";
 
-const VERSION_CACHE = "skillswap-public-v5";
+const VERSION_CACHE = "skillswap-public-v7";
 const BASE = new URL("./", self.location).pathname;
 const PAGE_HORS_LIGNE = BASE + "offline.html";
 const RESSOURCES_PUBLIQUES = [
   PAGE_HORS_LIGNE,
   BASE + "manifest.webmanifest",
   BASE + "css/skillswap-v5.css",
+  BASE + "css/fonts/bricolage-grotesque-latin.woff2",
+  BASE + "css/fonts/bricolage-grotesque-latin-ext.woff2",
+  BASE + "css/fonts/figtree-latin.woff2",
+  BASE + "css/fonts/figtree-latin-ext.woff2",
   BASE + "js/skillswap.js",
   BASE + "icons/icon-192.png",
   BASE + "icons/icon-512.png",

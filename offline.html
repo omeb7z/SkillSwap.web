@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#4a3fc4">
+  <meta name="theme-color" content="#5b4fd6">
   <meta name="robots" content="noindex">
   <title>Hors ligne — SkillSwap Campus</title>
   <style>
-    :root { color-scheme: light; --fond: #f4f2ec; --surface: #fffdf9; --encre: #19182b; --douce: #5f5c70; --primaire: #4a3fc4; --accent: #e8a92c; --trait: #dcd6ca; }
+    :root { color-scheme: light; --fond: #f1efff; --surface: #fbfaff; --encre: #1b1540; --douce: #5a5490; --primaire: #5b4fd6; --accent: #b97a0a; --trait: rgba(80, 70, 190, .20); }
     @media (prefers-color-scheme: dark) {
-      :root { color-scheme: dark; --fond: #0f0e1a; --surface: #1b192b; --encre: #f6f3ea; --douce: #bbb6ca; --primaire: #a69fff; --accent: #f0bc55; --trait: #37334f; }
+      :root { color-scheme: dark; --fond: #0f0e19; --surface: #1b1738; --encre: #f3f1ff; --douce: #b4afd6; --primaire: #8b83f5; --accent: #f2b94b; --trait: rgba(165, 160, 255, .20); }
     }
     * { box-sizing: border-box; }
     body {
       margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
-      background: radial-gradient(circle at 80% 10%, rgba(232, 169, 44, .16), transparent 32%),
-        radial-gradient(circle at 10% 90%, rgba(74, 63, 196, .16), transparent 36%), var(--fond);
-      color: var(--encre); font: 16px/1.6 "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      background: radial-gradient(circle at 80% 10%, rgba(242, 185, 75, .16), transparent 32%),
+        radial-gradient(circle at 10% 90%, rgba(139, 131, 245, .20), transparent 36%), var(--fond);
+      color: var(--encre); font: 16px/1.6 "Figtree", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
     }
     main { width: min(100%, 560px); padding: clamp(24px, 5vw, 42px); border: 1px solid var(--trait); border-radius: 28px; background: var(--surface); box-shadow: 0 24px 50px -28px rgba(0, 0, 0, .35); }
     .marque { display: flex; align-items: center; gap: 11px; margin-bottom: 28px; font-weight: 800; letter-spacing: -.02em; }
@@ -28,7 +28,7 @@
     .actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 24px; }
     .bouton, button {
       display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 17px;
-      border: 1.5px solid var(--primaire); border-radius: 10px; background: var(--primaire); color: #fff;
+      border: 1.5px solid var(--primaire); border-radius: 999px; background: var(--primaire); color: #fff;
       font: inherit; font-weight: 700; text-decoration: none; cursor: pointer;
     }
     button { background: transparent; color: var(--primaire); border-color: var(--trait); }

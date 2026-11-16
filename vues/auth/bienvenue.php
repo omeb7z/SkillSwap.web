@@ -14,13 +14,17 @@ $vitrine = is_array($vitrine ?? null) ? $vitrine : [];
         </span>
         <span class="bienvenue-theme"><?= bouton_theme() ?></span>
       </div>
-      <p class="bienvenue-surtitre"><?= icone('etincelle', 15) ?> La banque du temps du campus</p>
+      <?php require __DIR__ . '/../partiels/nav-bienvenue.php'; ?>
+      <p class="bienvenue-surtitre"><?= icone('etincelle', 15) ?> Campus · banque du temps</p>
       <h1 id="bienvenue-titre">Bienvenue sur votre <span>SkillSwap Campus</span></h1>
-      <p class="bienvenue-description" id="bienvenue-description">Donnez une heure de ce que vous savez, recevez une heure de ce que vous voulez apprendre. Ici, le temps est la seule monnaie : aucune transaction, seulement des savoirs partagés entre étudiants de l’EST Béni Mellal.</p>
+      <p class="bienvenue-description" id="bienvenue-description">Partagez une compétence avec un camarade, gagnez des heures, puis utilisez-les pour apprendre autre chose. Ici, une heure donnée vaut une heure reçue : aucun paiement, seulement des savoirs partagés entre étudiants de l’EST Béni Mellal.</p>
       <div class="bienvenue-actions">
         <?php if ($utilisateur): ?>
           <a class="bouton bienvenue-entrer" href="<?= e(url($utilisateur['role'] === 'ADMIN' ? '/admin' : '/tableau-de-bord')) ?>">
             Revenir à mon espace <?= icone('fleche', 18) ?>
+          </a>
+          <a class="bouton bienvenue-connexion" href="<?= e(url('/catalogue')) ?>">
+            Explorer le catalogue <?= icone('fleche', 18) ?>
           </a>
         <?php else: ?>
           <a class="bouton bienvenue-entrer" href="<?= e(url('/inscription')) ?>">
@@ -36,6 +40,7 @@ $vitrine = is_array($vitrine ?? null) ? $vitrine : [];
       <ul class="bienvenue-preuves" aria-label="Les principes de SkillSwap Campus">
         <li><?= icone('sablier', 17) ?><span><b>1 h = 1 h.</b> Le temps donné vaut le temps reçu.</span></li>
         <li><?= icone('check', 17) ?><span><b>Zéro paiement.</b> Un compte, deux rôles.</span></li>
+        <li><?= icone('comptes', 17) ?><span><b>100 % entre étudiants.</b> Un réseau local et humain.</span></li>
       </ul>
       <a class="bienvenue-apk" href="<?= e(url('/apk/SkillSwap-Campus.apk')) ?>" download
          aria-label="Télécharger l’application Android SkillSwap Campus au format APK">
@@ -88,6 +93,25 @@ $vitrine = is_array($vitrine ?? null) ? $vitrine : [];
   </div>
 </section>
 
+<section class="accueil-a-la-une" aria-label="À la une et principes de l’échange">
+  <div class="accueil-a-la-une-inner">
+    <a class="accueil-une" href="<?= e(url('/suggestions')) ?>">
+      <span class="accueil-une-icone" aria-hidden="true"><?= icone('sablier', 22) ?></span>
+      <span class="accueil-une-texte">
+        <small>À la une</small>
+        <strong>Séances pour moi</strong>
+        <span>Des offres choisies selon vos compétences et vos envies d’apprendre.</span>
+      </span>
+      <?= icone('fleche', 18) ?>
+    </a>
+    <div class="accueil-une-stats">
+      <div><strong>1 h = 1 h</strong><small>Échange équitable</small></div>
+      <div><strong>0 DH</strong><small>Rien à payer</small></div>
+      <div><strong>100 %</strong><small>Entre étudiants</small></div>
+    </div>
+  </div>
+</section>
+
 <section class="accueil-suite" aria-labelledby="titre-echange">
   <div class="accueil-suite-inner">
     <header class="accueil-intro">
@@ -117,30 +141,30 @@ $vitrine = is_array($vitrine ?? null) ? $vitrine : [];
       <div class="accueil-section-entete">
         <div>
           <p class="accueil-suite-surtitre"><?= icone('etincelle', 15) ?> Comment ça marche</p>
-          <h3 id="titre-methode">Proposez, échangez, progressez</h3>
+          <h3 id="titre-methode">Trois gestes pour progresser</h3>
         </div>
-        <p>Trois gestes suffisent pour transformer une compétence en nouvelle découverte. Le campus devient votre salle de classe.</p>
+        <p>Trois gestes simples transforment une compétence en nouvelle découverte. Le campus devient votre salle de classe.</p>
       </div>
       <ol class="accueil-etapes">
         <li class="accueil-etape">
           <span class="accueil-etape-num" aria-hidden="true">01</span>
           <span class="accueil-etape-icone" aria-hidden="true"><?= icone('offre', 21) ?></span>
           <h4>Proposez</h4>
-          <p>Publiez une compétence et un créneau. Votre offre est visible par les étudiants du campus.</p>
+          <p>Publiez une séance sur ce que vous maîtrisez : langue, code, méthode de travail.</p>
           <span class="accueil-etape-meta">Une offre, un créneau</span>
         </li>
         <li class="accueil-etape">
           <span class="accueil-etape-num" aria-hidden="true">02</span>
           <span class="accueil-etape-icone" aria-hidden="true"><?= icone('demandes', 21) ?></span>
           <h4>Échangez</h4>
-          <p>Réservez une heure chez un autre étudiant. La réservation bloque le temps, puis le transfert se confirme après la rencontre.</p>
+          <p>Utilisez vos heures pour réserver la séance d’un autre étudiant.</p>
           <span class="accueil-etape-meta">1 h réservée = 1 h bloquée</span>
         </li>
         <li class="accueil-etape">
           <span class="accueil-etape-num" aria-hidden="true">03</span>
           <span class="accueil-etape-icone" aria-hidden="true"><?= icone('etincelle', 21) ?></span>
           <h4>Progressez</h4>
-          <p>Apprenez, échangez à votre tour et faites grandir votre portefeuille de temps.</p>
+          <p>Suivez votre portefeuille de temps et continuez l’échange.</p>
           <span class="accueil-etape-meta">Le savoir circule</span>
         </li>
       </ol>
