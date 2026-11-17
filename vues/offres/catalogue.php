@@ -52,11 +52,17 @@
   <?php else: ?>
     <div class="vide">
       <span aria-hidden="true"><?= icone('recherche', 32) ?></span>
-      <h3>Aucune offre ne correspond à ces critères</h3>
-      <p>Élargissez la recherche (autre date, autre niveau) ou proposez vous-même une séance sur ce sujet.</p>
+      <h3><?= $rechercheActive ? 'Aucune offre ne correspond à ces critères' : 'Aucune offre pour le moment' ?></h3>
+      <p><?= $rechercheActive
+        ? 'Élargissez la recherche (autre date, autre niveau) ou proposez vous-même une séance sur ce sujet.'
+        : 'Le catalogue est encore vide. Publiez la première séance pour lancer les échanges.' ?></p>
       <div class="actions" style="justify-content:center">
-        <a class="bouton second" href="<?= e(url('/catalogue')) ?>">Voir toutes les offres</a>
-        <?php if ($utilisateur['role'] === 'ETUDIANT'): ?><a class="bouton" href="<?= e(url('/offres/nouvelle')) ?>">Proposer une séance</a><?php endif; ?>
+        <?php if ($rechercheActive): ?><a class="bouton second" href="<?= e(url('/catalogue')) ?>">Voir toutes les offres</a><?php endif; ?>
+        <?php if (isset($utilisateur['role']) && $utilisateur['role'] === 'ETUDIANT'): ?>
+          <a class="bouton" href="<?= e(url('/offres/nouvelle')) ?>">Proposer une séance</a>
+        <?php elseif (!isset($utilisateur['id'])): ?>
+          <a class="bouton" href="<?= e(url('/inscription')) ?>">Créer un compte</a>
+        <?php endif; ?>
       </div>
     </div>
   <?php endif; ?>

@@ -3,7 +3,7 @@
    Les pages authentifiées et les réponses PHP ne sont jamais conservées. */
 "use strict";
 
-const VERSION_CACHE = "skillswap-public-v7";
+const VERSION_CACHE = "skillswap-public-v8";
 const BASE = new URL("./", self.location).pathname;
 const PAGE_HORS_LIGNE = BASE + "offline.html";
 const RESSOURCES_PUBLIQUES = [

@@ -254,6 +254,14 @@ $vitrine = is_array($vitrine ?? null) ? $vitrine : [];
               <?php endforeach; ?>
             </ul>
           </div>
+        <?php else: ?>
+          <div class="accueil-vitrine accueil-vitrine--vide">
+            <h3>Le campus attend sa première offre</h3>
+            <p>Publiez une compétence et un créneau pour lancer le premier échange.</p>
+            <a class="bouton second" href="<?= e(url($utilisateur ? ($utilisateur['role'] === 'ADMIN' ? '/admin' : '/offres/nouvelle') : '/inscription')) ?>">
+              <?= $utilisateur ? 'Proposer une séance' : 'Créer un compte' ?>
+            </a>
+          </div>
         <?php endif; ?>
       </aside>
     </section>

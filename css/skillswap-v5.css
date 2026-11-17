@@ -212,12 +212,23 @@ h1 .icone, h2 .icone, h3 .icone { display: inline-block; vertical-align: -.15em;
   position: fixed; inset: 0 auto 0 0; z-index: 60; width: var(--largeur-barre);
   display: flex; flex-direction: column; gap: 4px;
   padding: 20px 14px 16px; overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(185, 179, 216, .38) transparent;
   background-color: var(--barre);
   background-image: var(--motif-zellige), linear-gradient(170deg, var(--barre), var(--barre-2));
   background-size: var(--motif-zellige-taille) var(--motif-zellige-taille), 100% 100%;
   color: var(--barre-encre);
   border-right: 1px solid rgba(0, 0, 0, .18);
 }
+.barre::-webkit-scrollbar { width: 6px; }
+.barre::-webkit-scrollbar-track { background: transparent; }
+.barre::-webkit-scrollbar-thumb {
+  background: rgba(185, 179, 216, .32);
+  border-radius: 999px;
+}
+.barre::-webkit-scrollbar-thumb:hover { background: rgba(185, 179, 216, .48); }
 .barre-haut { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 4px 18px; }
 .marque { display: flex; align-items: center; gap: 10px; color: var(--barre-encre); text-decoration: none; min-width: 0; }
 .marque:hover { color: #fff; }
@@ -1886,8 +1897,6 @@ h3, h4 { font-weight: 720; letter-spacing: -.025em; }
   border: 1px solid rgba(255, 255, 255, .09);
   border-radius: 30px;
   box-shadow: 0 30px 75px -42px rgba(0, 0, 0, .92);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
-  backdrop-filter: blur(18px) saturate(130%);
 }
 .zone { margin-left: var(--largeur-barre); }
 .barre-haut { margin-bottom: 20px; }
@@ -2843,4 +2852,29 @@ tbody tr:hover { background: var(--primaire-pale); }
   .accueil-une-stats div { padding: 8px 5px; }
   .accueil-une-stats strong { font-size: .88rem; }
   .accueil-une-stats small { font-size: .58rem; }
+}
+
+/* Mobile et tactile : mêmes couleurs, mais sans effets coûteux à chaque frame. */
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+  html { scroll-behavior: auto; }
+  body { background-attachment: scroll; }
+  .barre-publique,
+  .assistant-lanceur,
+  .assistant-panneau,
+  .bienvenue-orbite,
+  .accueil-a-la-une-inner {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .accueil-bienvenue::before,
+  .accueil-bienvenue::after,
+  .bienvenue-anneau,
+  .bienvenue-centre,
+  .bienvenue-orbite,
+  .bienvenue-jeton,
+  .bienvenue-bulle,
+  .bienvenue-etoile,
+  .assistant-lanceur-point {
+    animation: none !important;
+  }
 }

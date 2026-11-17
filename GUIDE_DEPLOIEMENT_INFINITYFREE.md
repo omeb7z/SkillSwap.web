@@ -202,6 +202,29 @@ site aux étudiants :
 6. Ouvrez **Administration → Comptes** pour vérifier les comptes et
    **Administration → Modération** pour les offres.
 
+> **Pourquoi le catalogue est vide après une installation neuve ?**
+> L’archive ne contient volontairement aucune base de démonstration ni aucune
+> offre. Une base fraîche démarre avec zéro offre : ce n’est pas un bug. Les
+> offres sont créées par les étudiants, et une offre ne peut être publiée
+> qu’avec au moins un créneau **futur**.
+
+Pour créer une première offre de test :
+
+1. Créez ou connectez un compte étudiant (il reçoit automatiquement 2 h).
+2. Ouvrez **Proposer une séance** (`/offres/nouvelle`).
+3. Choisissez la catégorie et la compétence créées à l’étape précédente,
+   puis renseignez un titre, une description d’au moins 20 caractères, le
+   niveau, la durée et le mode.
+4. Ajoutez un créneau dont la date et l’heure sont **après maintenant**
+   (par exemple la semaine prochaine).
+5. Publiez l’offre. Elle apparaît alors dans le catalogue et dans
+   **En ce moment sur le campus** sur la page d’accueil.
+6. Si une offre reste invisible, vérifiez qu’elle est bien publiée, que sa
+   catégorie et sa compétence sont actives et qu’elle possède un créneau futur.
+
+Si vous restaurez une ancienne base, envoyez uniquement votre sauvegarde
+`data/skillswap.db` et ne l’écrasez pas avec une base de démonstration.
+
 ---
 
 ## 6. Page d’accueil publique
