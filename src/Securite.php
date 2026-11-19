@@ -47,7 +47,9 @@ final class Securite
         if ($uid === null || (!is_int($uid) && !(is_string($uid) && ctype_digit($uid)))) {
             return;
         }
-        $u = App::db()->un('SELECT id, nom, prenom, email, role, filiere, actif FROM utilisateur WHERE id = ?', [(int) $uid]);
+        $u = App::db()->un('SELECT id, nom, prenom, email, role, filiere, bio, niveau_etude, avatar, verifie,
+                verifie_le, derniere_activite, email_notifications, actif, cree_le
+            FROM utilisateur WHERE id = ?', [(int) $uid]);
         if ($u === null || !(int) $u['actif']) {
             // RG18 : un compte désactivé est déconnecté immédiatement.
             $desactive = $u !== null;

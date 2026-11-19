@@ -8,6 +8,8 @@
   <div class="kpi">Séances réalisées<b><?= $s['seances_realisees'] ?></b></div>
   <div class="kpi">Heures transférées<b class="valeur-accent"><?= $s['credits_transferes'] ?> h</b><small><?= $s['credits_bloques'] ?> h bloquées</small></div>
   <div class="kpi <?= $s['litiges_ouverts'] ? 'alerte' : '' ?>">Litiges ouverts<b><?= $s['litiges_ouverts'] ?></b><small><?= $s['litiges_regles'] ?> réglé(s)</small></div>
+  <div class="kpi <?= $s['verifications_en_attente'] ? 'alerte' : '' ?>">Vérifications en attente<b><?= $s['verifications_en_attente'] ?></b><small><?= $s['comptes_verifies'] ?> compte(s) vérifié(s)</small></div>
+  <div class="kpi <?= $s['signalements_nouveaux'] ? 'alerte' : '' ?>">Signalements nouveaux<b><?= $s['signalements_nouveaux'] ?></b><small><?= $s['recherches_publiees'] ?> demande(s) d’apprentissage</small></div>
 </div>
 
 <div class="grille g2 marge-haut">
@@ -56,6 +58,38 @@
       <p class="message succes marge-nulle">Tous les portefeuilles correspondent exactement à leur historique (<?= $s['credits_en_circulation'] ?> h en circulation).</p>
     <?php endif; ?>
   </div>
+</div>
+
+<div class="grille g2 marge-haut">
+  <section class="panneau" aria-labelledby="titre-attente-verif">
+    <div class="entete-section">
+      <h2 id="titre-attente-verif">Dernières vérifications</h2>
+      <a href="<?= e(url('/admin/verifications')) ?>">Tout voir <?= icone('fleche', 15) ?></a>
+    </div>
+    <?php if ($verifications): ?>
+      <div class="liste-compacte">
+        <?php foreach ($verifications as $v): ?>
+          <p><b><?= e($v['etudiant']) ?></b><br><small><?= e($v['type_preuve']) ?> · déposé le <?= e(date_courte($v['cree_le'])) ?></small><br>
+            <a class="bouton petit second marge-haut-s" href="<?= e(url('/admin/verifications')) ?>">Examiner</a></p>
+        <?php endforeach; ?>
+      </div>
+    <?php else: ?><p class="discret">Aucune vérification en attente.</p><?php endif; ?>
+  </section>
+  <section class="panneau" aria-labelledby="titre-signalements-recents">
+    <div class="entete-section">
+      <h2 id="titre-signalements-recents">Signalements récents</h2>
+      <a href="<?= e(url('/admin/signalements')) ?>">Tout voir <?= icone('fleche', 15) ?></a>
+    </div>
+    <?php if ($signalements): ?>
+      <div class="liste-compacte">
+        <?php foreach ($signalements as $sg): ?>
+          <p><b><?= e($sg['cible_type']) ?></b> signalé par <?= e($sg['auteur']) ?><br>
+            <small><?= e(ServiceSignalements::MOTIFS[$sg['motif']] ?? $sg['motif']) ?> · <?= e(date_courte($sg['cree_le'])) ?></small><br>
+            <a class="bouton petit second marge-haut-s" href="<?= e(url('/admin/signalements')) ?>">Traiter</a></p>
+        <?php endforeach; ?>
+      </div>
+    <?php else: ?><p class="discret">Aucun signalement nouveau.</p><?php endif; ?>
+  </section>
 </div>
 
 <div class="panneau marge-haut">

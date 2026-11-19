@@ -6,14 +6,18 @@ $pleinEcran = (bool) ($pleinEcran ?? false);
 $interfacePublique = !$utilisateur || $pleinEcran;
 $solde = ['disponible' => 0, 'bloque' => 0];
 $nbNotif = 0;
+$nbMessages = 0;
 $estAdmin = false;
 if ($utilisateur) {
     $nbNotif = (int) $db->valeur('SELECT COUNT(*) FROM notification WHERE destinataire_id = ? AND lue = 0', [$utilisateur['id']]);
     $estAdmin = $utilisateur['role'] === 'ADMIN';
     if (!$estAdmin) {
         $solde = (new ServiceComptes($db))->portefeuille((int) $utilisateur['id']) ?? $solde;
+        $nbMessages = (new ServiceMessagerie($db))->nonLus((int) $utilisateur['id']);
     }
 }
+$nbVerifications = $estAdmin ? (int) ($db->valeur("SELECT COUNT(*) FROM verification_demande WHERE etat = 'EN_ATTENTE'") ?? 0) : 0;
+$nbSignalements = $estAdmin ? (int) ($db->valeur("SELECT COUNT(*) FROM signalement WHERE etat = 'NOUVEAU'") ?? 0) : 0;
 $decalage = Horloge::decalageMinutes($db);
 
 $estActif = static function (string $href) use ($chemin): bool {
@@ -22,10 +26,13 @@ $estActif = static function (string $href) use ($chemin): bool {
         '/tableau-de-bord' => $chemin === '/tableau-de-bord',
         '/demandes' => $chemin === '/demandes' || str_starts_with($chemin, '/reservations/')
             || str_starts_with($chemin, '/litiges/'),
-        '/profil' => $chemin === '/profil' || str_starts_with($chemin, '/profil/'),
+        '/profil' => $chemin === '/profil' || $chemin === '/parametres' || str_starts_with($chemin, '/profil/'),
         '/mes-offres' => $chemin === '/mes-offres' || $chemin === '/offres/nouvelle'
             || preg_match('#^/offres/\d+/modifier$#', $chemin) === 1,
         '/notifications' => $chemin === '/notifications' || str_starts_with($chemin, '/notifications/'),
+        '/messages' => $chemin === '/messages' || str_starts_with($chemin, '/messages/'),
+        '/admin/verifications' => str_starts_with($chemin, '/admin/verifications'),
+        '/admin/signalements' => str_starts_with($chemin, '/admin/signalements'),
         default => $chemin === $href || str_starts_with($chemin, rtrim($href, '/') . '/'),
     };
 };
@@ -39,9 +46,12 @@ $nav = $estAdmin
         ['titre' => 'Administration', 'liens' => [
             ['/admin', 'Tableau de bord', 'admin'],
             ['/admin/comptes', 'Comptes', 'comptes'],
+            ['/admin/verifications', 'Vérifications', 'badge', $nbVerifications],
+            ['/admin/signalements', 'Signalements', 'signalement', $nbSignalements],
             ['/admin/categories', 'Catégories', 'categories'],
             ['/admin/offres', 'Modération', 'moderation'],
             ['/admin/litiges', 'Litiges', 'litiges'],
+            ['/admin/portefeuilles', 'Portefeuilles', 'portefeuille'],
         ]],
         ['titre' => 'Mon espace', 'liens' => [
             ['/admin/mot-de-passe', 'Mot de passe', 'cle'],
@@ -58,14 +68,20 @@ $nav = $estAdmin
             ['/tableau-de-bord', 'Accueil', 'accueil'],
             ['/catalogue', 'Catalogue', 'explorer'],
             ['/suggestions', 'Pour moi', 'etincelle'],
+            ['/matching', 'Mise en relation', 'comptes'],
+            ['/apprentissage', 'Demandes d’apprentissage', 'recherche'],
+            ['/favoris', 'Mes favoris', 'coeur'],
         ]],
         ['titre' => 'Transmettre', 'liens' => [
             ['/mes-offres', 'Mes offres', 'offre'],
+            ['/apprentissage/nouvelle', 'Demander à apprendre', 'demandes'],
         ]],
         ['titre' => 'Mes séances', 'liens' => [
             ['/demandes', 'Demandes', 'demandes'],
             ['/planning', 'Planning', 'calendrier'],
             ['/portefeuille', 'Portefeuille', 'portefeuille'],
+            ['/messages', 'Messages', 'message', $nbMessages],
+            ['/avis', 'Mes avis', 'etoile'],
             ['/notifications', 'Notifications', 'cloche', $nbNotif],
         ]],
     ];
@@ -82,7 +98,7 @@ $navMobile = $estAdmin
         ['/tableau-de-bord', 'Accueil', 'accueil'],
         ['/catalogue', 'Explorer', 'explorer'],
         ['/demandes', 'Demandes', 'demandes'],
-        ['/planning', 'Planning', 'calendrier'],
+        ['/messages', 'Messages', 'message'],
         ['/profil', 'Profil', 'profil'],
     ];
 
@@ -182,13 +198,14 @@ $lienNav = static function (array $item) use ($estActif): string {
 
     <div class="pied">
       <div class="moi">
-        <span class="avatar" aria-hidden="true"><?= e(initiales($utilisateur['prenom'] . ' ' . $utilisateur['nom'])) ?></span>
+        <?= avatar_utilisateur($utilisateur) ?>
         <span class="moi-nom"><?= e($utilisateur['prenom'] . ' ' . $utilisateur['nom']) ?>
           <small><?= e($estAdmin ? 'Administration' : ($utilisateur['filiere'] ?: 'Étudiant')) ?></small></span>
       </div>
       <div class="actions-pied">
         <?php if (!$estAdmin): ?>
-          <a class="lien-pied" href="<?= e(url('/profil')) ?>"><span aria-hidden="true"><?= icone('reglages', 19) ?></span> Mon profil</a>
+          <a class="lien-pied" href="<?= e(url('/profil/' . (int) $utilisateur['id'])) ?>"><span aria-hidden="true"><?= icone('profil', 19) ?></span> Mon profil public</a>
+          <a class="lien-pied" href="<?= e(url('/parametres')) ?>"><span aria-hidden="true"><?= icone('reglages', 19) ?></span> Paramètres</a>
         <?php endif; ?>
         <?= bouton_theme(true, 'lien-pied') ?>
         <form method="post" action="<?= e(url('/deconnexion')) ?>">
@@ -215,6 +232,11 @@ $lienNav = static function (array $item) use ($estActif): string {
             <?= (int) $solde['disponible'] ?><span> h</span>
           </a>
         <?php endif; ?>
+        <?php if (!$estAdmin): ?>
+          <a class="bouton-icone badge-bouton" href="<?= e(url('/messages')) ?>" aria-label="Messages<?= $nbMessages ? ' : ' . $nbMessages . ' non lu(s)' : '' ?>">
+            <?= icone('message', 21) ?><?php if ($nbMessages): ?><span class="pastille pastille-absolue"><?= $nbMessages ?></span><?php endif; ?>
+          </a>
+        <?php endif; ?>
         <a class="bouton-icone" href="<?= e(url('/bienvenue')) ?>" aria-label="Accueil du site" title="Accueil du site">
           <?= icone('accueil', 21) ?>
         </a>
@@ -235,6 +257,16 @@ $lienNav = static function (array $item) use ($estActif): string {
           </div>
         <?php endif; ?>
         <?= messages_flash() ?>
+        <?php if ($utilisateur && !$estAdmin && !(int) ($utilisateur['verifie'] ?? 0)): ?>
+          <div class="bandeau-verification" role="status">
+            <span class="bandeau-verification-icone" aria-hidden="true"><?= icone('verrou', 20) ?></span>
+            <?php $creditsBienvenue = max(0, (int) App::config()['welcome_credits']); ?>
+            <span><b>Compte non vérifié.</b> Faites reconnaître votre statut étudiant<?= $creditsBienvenue > 0
+              ? ' pour recevoir ' . $creditsBienvenue . ' h de bienvenue et renforcer la confiance du campus.'
+              : ' pour renforcer la confiance du campus.' ?></span>
+            <a class="bouton petit second" href="<?= e(url('/parametres#verification')) ?>">Vérifier mon compte</a>
+          </div>
+        <?php endif; ?>
         <?= $contenu ?>
       </div>
       <footer class="pied-app">

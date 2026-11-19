@@ -66,9 +66,13 @@ final class ServiceAdmin extends Service
         $s = fn(string $sql) => (int) ($this->db->valeur($sql) ?? 0);
         return [
             'comptes_actifs' => $s("SELECT COUNT(*) FROM utilisateur WHERE actif = 1 AND role = 'ETUDIANT'"),
+            'comptes_verifies' => $s("SELECT COUNT(*) FROM utilisateur WHERE actif = 1 AND role = 'ETUDIANT' AND verifie = 1"),
             'comptes_inactifs' => $s('SELECT COUNT(*) FROM utilisateur WHERE actif = 0'),
+            'verifications_en_attente' => $s("SELECT COUNT(*) FROM verification_demande WHERE etat = 'EN_ATTENTE'"),
+            'signalements_nouveaux' => $s("SELECT COUNT(*) FROM signalement WHERE etat = 'NOUVEAU'"),
             'offres_publiees' => $s("SELECT COUNT(*) FROM offre WHERE etat = 'PUBLIEE' AND masquee = 0"),
             'offres_masquees' => $s('SELECT COUNT(*) FROM offre WHERE masquee = 1'),
+            'recherches_publiees' => $s("SELECT COUNT(*) FROM offre WHERE etat = 'PUBLIEE' AND type = 'RECHERCHE' AND masquee = 0"),
             'seances_acceptees' => $s("SELECT COUNT(*) FROM reservation WHERE etat = 'ACCEPTEE'"),
             'seances_realisees' => $s("SELECT COUNT(*) FROM reservation WHERE etat = 'REALISEE'"),
             'credits_transferes' => $s("SELECT SUM(quantite) FROM mouvement WHERE type = 'TRANSFERT_ENTRANT'"),
@@ -76,6 +80,7 @@ final class ServiceAdmin extends Service
             'credits_en_circulation' => $s('SELECT SUM(disponible + bloque) FROM portefeuille'),
             'litiges_ouverts' => $s("SELECT COUNT(*) FROM litige WHERE etat = 'OUVERT'"),
             'litiges_regles' => $s("SELECT COUNT(*) FROM litige WHERE etat = 'REGLE'"),
+            'messages' => $s('SELECT COUNT(*) FROM message'),
             'par_categorie' => $this->db->tous("SELECT k.nom, k.couleur, COUNT(r.id) AS n FROM categorie k
                 LEFT JOIN competence cp ON cp.categorie_id = k.id LEFT JOIN offre o ON o.competence_id = cp.id
                 LEFT JOIN creneau c ON c.offre_id = o.id LEFT JOIN reservation r ON r.creneau_id = c.id AND r.etat = 'REALISEE'
@@ -84,12 +89,81 @@ final class ServiceAdmin extends Service
         ];
     }
 
+    /**
+     * Statistiques publiques mises en cache quelques minutes : la page
+     * d'accueil n'exécute pas dix requêtes à chaque visite. Aucune valeur
+     * n'est simulée ; une communauté vide affiche zéro.
+     */
+    public function statistiquesPubliques(): array
+    {
+        $ttl = max(0, (int) (App::config()['stats_cache_seconds'] ?? 300));
+        if ($ttl > 0) {
+            $cache = $this->db->un("SELECT valeur FROM parametre WHERE cle = 'cache_stats_publiques'");
+            if ($cache !== null) {
+                $decode = json_decode((string) $cache['valeur'], true);
+                if (is_array($decode) && (int) ($decode['_expire'] ?? 0) > time()) {
+                    unset($decode['_expire']);
+                    return $decode;
+                }
+            }
+        }
+        $s = fn(string $sql) => (int) ($this->db->valeur($sql) ?? 0);
+        $stats = [
+            'comptes_actifs' => $s("SELECT COUNT(*) FROM utilisateur WHERE actif = 1 AND role = 'ETUDIANT'"),
+            'comptes_verifies' => $s("SELECT COUNT(*) FROM utilisateur WHERE actif = 1 AND role = 'ETUDIANT' AND verifie = 1"),
+            'offres_publiees' => $s("SELECT COUNT(*) FROM offre WHERE etat = 'PUBLIEE' AND masquee = 0 AND type = 'PROPOSITION'"),
+            'recherches_publiees' => $s("SELECT COUNT(*) FROM offre WHERE etat = 'PUBLIEE' AND masquee = 0 AND type = 'RECHERCHE'"),
+            'seances_realisees' => $s("SELECT COUNT(*) FROM reservation WHERE etat = 'REALISEE'"),
+            'credits_transferes' => $s("SELECT COALESCE(SUM(quantite),0) FROM mouvement WHERE type = 'TRANSFERT_ENTRANT'"),
+            'categories_actives' => $s('SELECT COUNT(*) FROM categorie WHERE active = 1'),
+            'evaluations' => $s('SELECT COUNT(*) FROM evaluation'),
+        ];
+        if ($ttl > 0) {
+            $payload = json_encode($stats + ['_expire' => time() + $ttl], JSON_UNESCAPED_UNICODE);
+            $this->db->executer("INSERT INTO parametre(cle, valeur) VALUES ('cache_stats_publiques', ?)
+                ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur", [$payload]);
+        }
+        return $stats;
+    }
+
+    /** @return array<int, array> demandes de vérification, les plus anciennes d'abord */
+    public function verifications(string $etat = 'EN_ATTENTE'): array
+    {
+        $etat = in_array($etat, ['EN_ATTENTE', 'VERIFIEE', 'REJETEE', 'TOUTES'], true) ? $etat : 'EN_ATTENTE';
+        $sql = "SELECT v.*, u.prenom || ' ' || u.nom AS etudiant, u.email, u.filiere, u.niveau_etude,
+                       u.verifie, a.prenom || ' ' || a.nom AS admin
+                FROM verification_demande v JOIN utilisateur u ON u.id = v.etudiant_id
+                LEFT JOIN utilisateur a ON a.id = v.admin_id";
+        $p = [];
+        if ($etat !== 'TOUTES') {
+            $sql .= ' WHERE v.etat = ?';
+            $p[] = $etat;
+        }
+        return $this->db->tous($sql . ' ORDER BY v.cree_le ASC', $p);
+    }
+
+    public function portefeuilles(): array
+    {
+        return $this->db->tous(
+            "SELECT u.id, u.prenom || ' ' || u.nom AS etudiant, u.email, u.actif, p.disponible AS cache_disponible,
+                    p.bloque AS cache_bloque,
+                    COALESCE(SUM(m.effet_disponible), 0) AS disponible,
+                    COALESCE(SUM(m.effet_bloque), 0) AS bloque,
+                    COUNT(m.id) AS mouvements,
+                    MAX(m.cree_le) AS dernier_mouvement
+             FROM utilisateur u JOIN portefeuille p ON p.etudiant_id = u.id
+             LEFT JOIN mouvement m ON m.etudiant_id = u.id
+             WHERE u.role = 'ETUDIANT' GROUP BY u.id ORDER BY (p.disponible + p.bloque) DESC, u.nom");
+    }
+
     /** RG16 : chaque portefeuille doit être égal à la somme des effets de son historique. */
     public function verifierCoherence(): array
     {
-        return $this->db->tous('SELECT p.etudiant_id, p.disponible, p.bloque,
+        return $this->db->tous('SELECT p.etudiant_id, u.prenom || \' \' || u.nom AS etudiant,
+                p.disponible, p.bloque,
                 COALESCE(SUM(m.effet_disponible), 0) AS somme_dispo, COALESCE(SUM(m.effet_bloque), 0) AS somme_bloque
-            FROM portefeuille p LEFT JOIN mouvement m ON m.etudiant_id = p.etudiant_id GROUP BY p.etudiant_id
+            FROM portefeuille p JOIN utilisateur u ON u.id = p.etudiant_id
+            LEFT JOIN mouvement m ON m.etudiant_id = p.etudiant_id GROUP BY p.etudiant_id
             HAVING p.disponible <> somme_dispo OR p.bloque <> somme_bloque');
     }
 

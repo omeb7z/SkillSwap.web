@@ -1,9 +1,12 @@
 <div class="entete">
   <div>
     <h1>Catalogue des séances</h1>
-    <p>Offres publiées par les étudiants. Filtrez par compétence, catégorie, niveau, date ou mode.</p>
+    <p>Offres publiées par les étudiants. Filtrez par compétence, catégorie, niveau, date, durée ou mode.</p>
   </div>
-  <a class="bouton second" href="<?= e(url('/suggestions')) ?>"><?= icone('etincelle', 17) ?> Séances pour moi</a>
+  <div class="actions">
+    <a class="bouton second" href="<?= e(url('/apprentissage')) ?>"><?= icone('demandes', 17) ?> Demandes d’apprentissage</a>
+    <a class="bouton second" href="<?= e(url('/suggestions')) ?>"><?= icone('etincelle', 17) ?> Séances pour moi</a>
+  </div>
 </div>
 
 <form class="panneau" method="get" role="search" aria-labelledby="titre-filtres">
@@ -38,6 +41,22 @@
       <label for="date">Date</label>
       <input id="date" type="date" name="date" value="<?= e($f['date']) ?>">
     </div>
+    <div class="champ">
+      <label for="duree">Durée</label>
+      <select id="duree" name="duree">
+        <option value="">Toutes</option>
+        <option value="1" <?= (string) $f['duree'] === '1' ? 'selected' : '' ?>>1 heure</option>
+        <option value="2" <?= (string) $f['duree'] === '2' ? 'selected' : '' ?>>2 heures</option>
+      </select>
+    </div>
+    <div class="champ">
+      <label for="tri">Trier par</label>
+      <select id="tri" name="tri">
+        <?php foreach (['pertinence' => 'Pertinence', 'disponible' => 'Prochaine disponibilité', 'note' => 'Meilleure note', 'recent' => 'Plus récentes'] as $k => $lib): ?>
+          <option value="<?= e($k) ?>" <?= ($f['tri'] ?? 'pertinence') === $k ? 'selected' : '' ?>><?= e($lib) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
   </div>
   <div class="actions">
     <button class="bouton" type="submit"><?= icone('recherche', 17) ?> Rechercher</button>
@@ -48,7 +67,8 @@
 
 <div class="marge-haut">
   <?php if ($resultats): ?>
-    <div class="grille g-auto"><?php foreach ($resultats as $o) echo carte_offre($o); ?></div>
+    <div class="grille g-auto"><?php foreach ($resultats as $o) echo carte_offre($o, null, false,
+        isset($favoris[(int) $o['id']]), '/catalogue'); ?></div>
   <?php else: ?>
     <div class="vide">
       <span aria-hidden="true"><?= icone('recherche', 32) ?></span>

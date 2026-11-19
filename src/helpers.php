@@ -42,6 +42,9 @@ function chemin_interne(?string $chemin, string $defaut = '/'): string
     if ($brut === '') {
         return $defaut;
     }
+    if (preg_match('/[\x00-\x1F\x7F]/', $brut) === 1) {
+        return $defaut;
+    }
     $parties = parse_url($brut);
     if ($parties === false || !is_array($parties)) {
         return $defaut;
@@ -55,7 +58,11 @@ function chemin_interne(?string $chemin, string $defaut = '/'): string
         return $defaut;
     }
     $query = isset($parties['query']) && is_string($parties['query']) ? '?' . $parties['query'] : '';
-    return $path . $query;
+    $fragment = isset($parties['fragment']) && is_string($parties['fragment']) ? $parties['fragment'] : '';
+    if ($fragment !== '' && preg_match('/[\x00-\x1F\x7F]/', $fragment) === 1) {
+        return $defaut;
+    }
+    return $path . $query . ($fragment !== '' ? '#' . $fragment : '');
 }
 
 function rediriger(string $chemin): never
@@ -160,6 +167,89 @@ function initiales(?string $nom): string
     return mb_strtoupper(implode('', array_map(fn($p) => mb_substr($p, 0, 1), array_slice($parts, 0, 2))));
 }
 
+/** Avatar réel si l'étudiant en a téléversé un, sinon ses initiales. */
+function avatar_utilisateur(array $u, string $classe = 'avatar'): string
+{
+    $id = (int) ($u['id'] ?? 0);
+    $nom = trim((string) (($u['prenom'] ?? '') . ' ' . ($u['nom'] ?? '')));
+    if ($id > 0 && !empty($u['avatar'])) {
+        return '<img class="' . e($classe) . ' avatar-image" src="' . e(url('/fichiers/avatar/' . $id))
+            . '" alt="" loading="lazy" decoding="async">';
+    }
+    return '<span class="' . e($classe) . '" aria-hidden="true">' . e(initiales($nom)) . '</span>';
+}
+
+function badge_verifie(int|string|bool|null $verifie, bool $compact = false): string
+{
+    if (!(int) $verifie) {
+        return '';
+    }
+    return '<span class="badge-verifie"' . ($compact ? ' title="Statut étudiant vérifié"' : '')
+        . '>' . icone('check', 13) . ($compact ? '<span class="sr-only">Étudiant vérifié</span>' : ' Étudiant vérifié') . '</span>';
+}
+
+/** Formulaire minimal de favori : réutilisable dans les cartes et les fiches. */
+function bouton_favori_offre(int $offre, bool $actif, string $retour = ''): string
+{
+    $h = '<form class="favori-form" method="post" action="' . e(url('/favoris/offres/' . $offre)) . '">' . csrf_champ();
+    if ($retour !== '') {
+        $h .= '<input type="hidden" name="retour" value="' . e(chemin_interne($retour, '/')) . '">';
+    }
+    $h .= '<button class="favori-bouton' . ($actif ? ' actif' : '') . '" type="submit"'
+        . ' aria-pressed="' . ($actif ? 'true' : 'false') . '" aria-label="'
+        . ($actif ? 'Retirer des favoris' : 'Ajouter aux favoris') . '" title="'
+        . ($actif ? 'Retirer des favoris' : 'Ajouter aux favoris') . '">'
+        . icone('coeur', 18) . '</button></form>';
+    return $h;
+}
+
+function bouton_favori_profil(int $profil, bool $actif, string $retour = ''): string
+{
+    $h = '<form class="favori-form" method="post" action="' . e(url('/favoris/profils/' . $profil)) . '">' . csrf_champ();
+    if ($retour !== '') {
+        $h .= '<input type="hidden" name="retour" value="' . e(chemin_interne($retour, '/')) . '">';
+    }
+    $h .= '<button class="favori-bouton' . ($actif ? ' actif' : '') . '" type="submit"'
+        . ' aria-pressed="' . ($actif ? 'true' : 'false') . '" aria-label="'
+        . ($actif ? 'Retirer ce profil des favoris' : 'Suivre ce profil') . '" title="'
+        . ($actif ? 'Retirer des favoris' : 'Suivre ce profil') . '">'
+        . icone('coeur', 18) . '</button></form>';
+    return $h;
+}
+
+function carte_profil(array $p, ?string $raison = null, bool $favori = false,
+                      string $retour = '/matching'): string
+{
+    $id = (int) ($p['id'] ?? 0);
+    $h = '<article class="profil-carte">';
+    $h .= '<div class="profil-carte-tete">' . avatar_utilisateur($p, 'avatar') . '<div>'
+        . '<a href="' . e(url('/profil/' . $id)) . '"><b>' . e(($p['prenom'] ?? '') . ' ' . ($p['nom'] ?? '')) . '</b></a> '
+        . badge_verifie($p['verifie'] ?? 0, true)
+        . '<div class="discret">' . e($p['filiere'] ?? '') . '</div></div>'
+        . bouton_favori_profil($id, $favori, $retour) . '</div>';
+    if (!empty($p['competences'])) {
+        $h .= '<div class="etiquettes">';
+        foreach (array_slice(explode(',', (string) $p['competences']), 0, 4) as $c) {
+            $h .= '<span class="etiquette">' . e(trim($c)) . '</span>';
+        }
+        $h .= '</div>';
+    }
+    if ($raison) {
+        $h .= '<p class="raison-profil">' . e($raison) . '</p>';
+    }
+    $h .= '<div class="profil-carte-bas"><span>' . etoiles($p['note'] ?? null)
+        . ' <small>(' . (int) ($p['avis'] ?? 0) . ' avis)</small></span>'
+        . '<span class="discret">' . (int) ($p['offres'] ?? 0) . ' offre(s)</span></div>';
+    if (($p['score'] ?? null) !== null) {
+        $h .= '<div class="jauge" aria-label="Compatibilité ' . (int) $p['score'] . ' %"><span style="width:'
+            . max(0, min(100, (int) $p['score'])) . '%"></span></div>';
+    }
+    $h .= '<div class="actions"><a class="bouton petit second" href="' . e(url('/profil/' . $id)) . '">Voir le profil</a>'
+        . '<a class="bouton petit" href="' . e(url('/messages/nouveau?destinataire=' . $id)) . '">'
+        . icone('message', 16) . ' Écrire</a></div></article>';
+    return $h;
+}
+
 /* ---------- Icônes locales (aucune police ou bibliothèque externe) ---------- */
 function icone(string $nom, int $taille = 20): string
 {
@@ -194,6 +284,11 @@ function icone(string $nom, int $taille = 20): string
         'horloge' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
         'etoile' => '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z" fill="currentColor" stroke="none"/>',
         'sablier' => '<path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/>',
+        'coeur' => '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.7-7.5 1.1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
+        'message' => '<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.7 9.7 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z"/>',
+        'badge' => '<circle cx="12" cy="9" r="5"/><path d="m8.5 13-1.5 8 5-2.5 5 2.5-1.5-8"/>',
+        'verrou' => '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+        'signalement' => '<path d="M4 21V4h13l-2 4 2 4H4"/><path d="M4 21v-5"/>',
         'reglages' => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z"/>',
     ];
     $dessin = $dessins[$nom] ?? $dessins['info'];
@@ -285,20 +380,35 @@ function etoiles(int|float|string|null $note): string
         . '<span class="vides">' . str_repeat('★', 5 - $n) . '</span></span> <b>' . e($note) . '</b>';
 }
 
-function carte_offre(array $o, ?string $raison = null, bool $exacte = false): string
+function carte_offre(array $o, ?string $raison = null, bool $exacte = false, ?bool $favori = null,
+                     string $retour = '/catalogue'): string
 {
-    $h = '<article class="offre" style="--cat: ' . e($o['couleur'] ?? '#4b3fd1') . '">';
-    $h .= '<div class="categorie">' . e($o['categorie'] ?? '') . ' · ' . e($o['competence'] ?? '') . '</div>';
+    $recherche = ($o['type'] ?? 'PROPOSITION') === 'RECHERCHE';
+    $h = '<article class="offre' . ($recherche ? ' offre-recherche' : '') . '" style="--cat: '
+        . e($o['couleur'] ?? '#4b3fd1') . '">';
+    $h .= '<div class="carte-tete"><div class="categorie">' . e($o['categorie'] ?? '') . ' · '
+        . e($o['competence'] ?? '') . '</div>';
+    if ($favori !== null && !$recherche) {
+        $h .= bouton_favori_offre((int) ($o['id'] ?? 0), $favori, $retour);
+    }
+    $h .= '</div>';
+    if ($recherche) {
+        $h .= '<span class="badge-doux badge-recherche">' . icone('etincelle', 13) . ' Demande d’apprentissage</span>';
+    }
     $h .= '<h3><a href="' . e(url('/offres/' . (int) ($o['id'] ?? 0))) . '">' . e($o['titre'] ?? '') . '</a></h3>';
     if ($raison) {
         $h .= '<span class="raison' . ($exacte ? ' exacte' : '') . '">' . e($raison) . '</span>';
     }
     $h .= '<div class="etiquettes"><span class="etiquette">' . e(Libelles::NIVEAUX[$o['niveau'] ?? ''] ?? '') . '</span>'
-        . '<span class="etiquette">' . e(Libelles::MODES[$o['mode'] ?? ''] ?? '') . '</span></div>';
-    $h .= '<div class="discret">par ' . e($o['intervenant'] ?? '')
+        . '<span class="etiquette">' . e(Libelles::MODES[$o['mode'] ?? ''] ?? '') . '</span>'
+        . (!empty($o['pourcentage']) ? '<span class="etiquette">' . (int) $o['pourcentage'] . ' % compatible</span>' : '')
+        . '</div>';
+    $h .= '<div class="discret">par ' . e($o['intervenant'] ?? '') . badge_verifie($o['intervenant_verifie'] ?? 0, true)
         . (!empty($o['note']) ? ' <span class="etoiles">★</span> ' . e($o['note']) : '') . '</div>';
     $h .= '<div class="bas">' . jeton($o['duree'] ?? null) . '<span class="discret">'
-        . (!empty($o['prochain']) ? 'Prochain : ' . e(date_longue($o['prochain'])) . ' à ' . e(heure($o['prochain'])) : 'Aucun créneau libre')
+        . ($recherche
+            ? ((int) ($o['propositions'] ?? 0)) . ' proposition(s) reçue(s)'
+            : (!empty($o['prochain']) ? 'Prochain : ' . e(date_longue($o['prochain'])) . ' à ' . e(heure($o['prochain'])) : 'Aucun créneau libre'))
         . '</span></div></article>';
     return $h;
 }

@@ -1,23 +1,55 @@
 <?php
 $erreurs = $erreurs ?? [];
-$val = function (string $k) use ($o): string { $v = $o[$k] ?? ''; return is_scalar($v) || $v === null ? (string) $v : ''; };
+$type = ($o['type'] ?? 'PROPOSITION') === 'RECHERCHE' ? 'RECHERCHE' : 'PROPOSITION';
+$reponseA = (int) ($o['reponse_a'] ?? 0);
+$val = function (string $k) use ($o): string {
+    $v = $o[$k] ?? '';
+    return is_scalar($v) || $v === null ? (string) $v : '';
+};
+$recherche = $type === 'RECHERCHE';
+$titrePage = $id ? "Modifier l'offre" : ($recherche ? 'Demander à apprendre' : 'Proposer une séance');
 ?>
 <div class="entete">
   <div>
-    <h1><?= $id ? "Modifier l'offre" : 'Proposer une séance' ?></h1>
-    <p>Un brouillon peut rester incomplet. Pour publier, tous les champs et au moins un créneau futur sont nécessaires.</p>
+    <h1><?= e($titrePage) ?></h1>
+    <p><?= $recherche
+      ? 'Décrivez ce que vous voulez apprendre. Votre demande sera visible et un étudiant pourra vous proposer une séance.'
+      : 'Un brouillon peut rester incomplet. Pour publier, tous les champs et au moins un créneau futur sont nécessaires.' ?></p>
   </div>
 </div>
 
 <?= resume_erreurs($erreurs) ?>
 
+<?php if (!$id && $reponseA): ?>
+  <div class="message info"><span class="message-icone"><?= icone('info', 20) ?></span>
+    <span>Vous répondez à une demande d’apprentissage. Décrivez la séance que vous proposez :
+      <a href="<?= e(url('/offres/' . $reponseA)) ?>">revoir la demande</a>.</span></div>
+<?php endif; ?>
+
 <form method="post" class="cote">
   <?= csrf_champ() ?>
   <div class="panneau">
+    <?php if ($id): ?>
+      <input type="hidden" name="type" value="<?= e($type) ?>">
+    <?php else: ?>
+      <fieldset class="choix-type">
+        <legend>Que souhaitez-vous publier ?</legend>
+        <label class="type-choix <?= !$recherche ? 'actif' : '' ?>">
+          <input type="radio" name="type" value="PROPOSITION" <?= !$recherche ? 'checked' : '' ?>>
+          <span><b><?= icone('offre', 18) ?> Proposer une séance</b><small>Vous savez faire et souhaitez transmettre, avec des créneaux.</small></span>
+        </label>
+        <label class="type-choix <?= $recherche ? 'actif' : '' ?>">
+          <input type="radio" name="type" value="RECHERCHE" <?= $recherche ? 'checked' : '' ?>>
+          <span><b><?= icone('etincelle', 18) ?> Demander à apprendre</b><small>Vous cherchez quelqu’un qui peut vous aider sur une compétence.</small></span>
+        </label>
+      </fieldset>
+    <?php endif; ?>
+    <input type="hidden" name="reponse_a" value="<?= $reponseA ?: '' ?>">
+
     <div class="champ">
-      <label for="titre">Titre</label>
+      <label for="titre"><?= $recherche ? 'Ce que vous voulez apprendre' : 'Titre de la séance' ?></label>
       <input id="titre" type="text" name="titre" value="<?= e($val('titre')) ?>" minlength="3" maxlength="80" required
-             placeholder="Ex. : Débuter en Python avec des mini-jeux"<?= attrs_erreur($erreurs, 'titre', 'titre-erreur') ?>>
+             placeholder="<?= $recherche ? 'Ex. : apprendre les bases de Python' : 'Ex. : Débuter en Python avec des mini-jeux' ?>"<?= attrs_erreur($erreurs, 'titre', 'titre-erreur') ?>>
       <?= erreur_html($erreurs, 'titre', 'titre-erreur') ?>
     </div>
     <div class="champ">
@@ -34,16 +66,16 @@ $val = function (string $k) use ($o): string { $v = $o[$k] ?? ''; return is_scal
       <?= erreur_html($erreurs, 'competence_id', 'competence-erreur') ?>
     </div>
     <div class="champ">
-      <label for="description">Description</label>
+      <label for="description"><?= $recherche ? 'Précisez votre besoin' : 'Description de la séance' ?></label>
       <textarea id="description" name="description" maxlength="1500" rows="6"<?= attrs_erreur($erreurs, 'description', 'description-erreur', 'description-aide') ?>
-        placeholder="Ce que l’on fera pendant la séance, ce qu’il faut apporter, prérequis…"><?= e($val('description')) ?></textarea>
+        placeholder="<?= $recherche ? 'Ce que vous savez déjà, ce qui vous bloque, le format d’aide souhaité…' : 'Ce que l’on fera pendant la séance, ce qu’il faut apporter, prérequis…' ?>"><?= e($val('description')) ?></textarea>
       <div class="aide" id="description-aide">20 caractères minimum pour publier. Un brouillon peut rester plus court.</div>
       <?= erreur_html($erreurs, 'description', 'description-erreur') ?>
     </div>
 
-    <?php foreach ([['niveau', 'Niveau visé', Libelles::NIVEAUX],
-                    ['duree', 'Durée de chaque séance', ['1' => '1 heure · coûte 1 crédit', '2' => '2 heures · coûte 2 crédits']],
-                    ['mode', 'Mode de déroulement', Libelles::MODES]] as [$champ, $legende, $options]): ?>
+    <?php foreach ([['niveau', $recherche ? 'Niveau actuel' : 'Niveau visé', Libelles::NIVEAUX],
+                    ['duree', $recherche ? 'Durée souhaitée par séance' : 'Durée de chaque séance', ['1' => '1 heure — coûte 1 crédit', '2' => '2 heures — coûte 2 crédits']],
+                    ['mode', $recherche ? 'Mode souhaité' : 'Mode de déroulement', Libelles::MODES]] as [$champ, $legende, $options]): ?>
       <fieldset class="champ" style="border:0;padding:0"<?= attrs_erreur($erreurs, $champ, $champ . '-erreur') ?>>
         <legend style="font-weight:700;font-size:.93rem;margin-bottom:6px"><?= e($legende) ?></legend>
         <div class="choix">
@@ -56,18 +88,28 @@ $val = function (string $k) use ($o): string { $v = $o[$k] ?? ''; return is_scal
     <?php endforeach; ?>
 
     <div class="actions">
-      <button class="bouton" type="submit">Enregistrer</button>
-      <?php if (!$id || $val('etat') === 'BROUILLON'): ?><span class="discret">Vous ajouterez ensuite vos créneaux sur la fiche de l’offre.</span><?php endif; ?>
+      <button class="bouton" type="submit"><?= $recherche ? 'Enregistrer ma demande' : 'Enregistrer' ?></button>
+      <?php if (!$id || $val('etat') === 'BROUILLON'): ?>
+        <span class="discret"><?= $recherche ? 'Vous pourrez publier dès que la demande sera complète.' : 'Vous ajouterez ensuite vos créneaux sur la fiche de l’offre.' ?></span>
+      <?php endif; ?>
       <?php if ($id): ?><a class="bouton second" href="<?= e(url('/offres/' . $id)) ?>">Annuler</a><?php endif; ?>
     </div>
   </div>
   <aside class="panneau douce">
     <h3><?= icone('etincelle', 18) ?> Comment ça marche</h3>
     <ol style="padding-left:18px;margin:0">
-      <li>Décrivez la séance et enregistrez-la en brouillon.</li>
-      <li>Ajoutez des créneaux datés (lieu ou lien de réunion).</li>
-      <li>Publiez : l’offre apparaît au catalogue et dans les suggestions.</li>
-      <li>Acceptez ou refusez les demandes ; à la fin de la séance, chacun confirme et vous recevez vos heures.</li>
+      <?php if ($recherche): ?>
+        <li>Décrivez ce que vous cherchez et enregistrez votre demande.</li>
+        <li>Publiez-la : les étudiants compétents peuvent proposer une séance.</li>
+        <li>Comparez les propositions et choisissez celle qui vous convient.</li>
+        <li>Une fois la séance réalisée, chacun confirme et vous réglez en heures.</li>
+      <?php else: ?>
+        <li>Décrivez la séance et enregistrez-la en brouillon.</li>
+        <li>Ajoutez des créneaux datés (lieu ou lien de réunion).</li>
+        <li>Publiez : l’offre apparaît au catalogue et dans les suggestions.</li>
+        <li>Acceptez les demandes ; à la fin, chacun confirme et vous recevez vos heures.</li>
+      <?php endif; ?>
     </ol>
+    <?php if ($recherche): ?><p class="discret" style="margin-bottom:0">Une demande n’a pas de créneaux : c’est la proposition qui fixera l’horaire.</p><?php endif; ?>
   </aside>
 </form>

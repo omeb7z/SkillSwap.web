@@ -19,6 +19,48 @@ $onboarding = $onboarding ?? null;
   </div>
 </section>
 
+<section class="grille-widgets" aria-label="Votre activité en un coup d’œil" style="margin-top:18px">
+  <a class="widget" href="<?= e(url('/messages')) ?>">
+    <span class="widget-icone" aria-hidden="true"><?= icone('message', 20) ?></span>
+    <b><?= (int) ($nbMessages ?? 0) ?></b>
+    <span>message(s) non lu(s)</span>
+  </a>
+  <a class="widget" href="<?= e(url('/matching')) ?>">
+    <span class="widget-icone" aria-hidden="true"><?= icone('comptes', 20) ?></span>
+    <b><?= count($matching ?? []) ?></b>
+    <span>profil(s) à découvrir</span>
+  </a>
+  <a class="widget" href="<?= e(url('/avis')) ?>">
+    <span class="widget-icone" aria-hidden="true"><?= icone('etoile', 20) ?></span>
+    <b><?= (int) ($stats[2] ?? 0) ?></b>
+    <span>séance(s) réalisée(s)</span>
+  </a>
+  <a class="widget" href="<?= e(url('/parametres#badges')) ?>">
+    <span class="widget-icone" aria-hidden="true"><?= icone('badge', 20) ?></span>
+    <b><?= count($badges ?? []) ?></b>
+    <span>badge(s) obtenu(s)</span>
+  </a>
+</section>
+
+<?php if (($verification ?? null) !== null): ?>
+  <div class="message info" style="margin-top:16px">
+    <span class="message-icone" aria-hidden="true"><?= icone('horloge', 20) ?></span>
+    <span>Votre demande de vérification est en cours d’examen. Vous recevrez une notification dès sa validation.</span>
+  </div>
+<?php endif; ?>
+
+<?php if (!empty($matching)): ?>
+  <section class="panneau" style="margin-top:18px" aria-labelledby="titre-matching">
+    <div class="entete" style="margin-bottom:10px">
+      <div><h2 id="titre-matching" style="margin:0">Des étudiants peuvent vous aider</h2>
+        <p>Des correspondances réelles entre vos envies et leurs compétences.</p></div>
+      <a href="<?= e(url('/matching')) ?>">Toutes les correspondances <?= icone('fleche', 15) ?></a>
+    </div>
+    <div class="grille g-auto"><?php foreach ($matching as $p) echo carte_profil($p, $p['raison'],
+        (bool) ($p['favori'] ?? false), '/tableau-de-bord'); ?></div>
+  </section>
+<?php endif; ?>
+
 <?php if ($onboarding && !$onboarding['termine']): ?>
   <section class="panneau onboarding" data-onboarding="<?= (int) $utilisateur['id'] ?>" aria-labelledby="titre-onboarding" style="margin-top:18px">
     <div class="onboarding-entete">
@@ -101,7 +143,9 @@ $onboarding = $onboarding ?? null;
         <a href="<?= e(url('/suggestions')) ?>">Toutes les suggestions <?= icone('fleche', 15) ?></a>
       </div>
       <?php if ($suggestions): ?>
-        <div class="grille g-auto"><?php foreach ($suggestions as $o) echo carte_offre($o, $o['raison'], $o['exacte']); ?></div>
+        <div class="grille g-auto"><?php foreach ($suggestions as $o) echo carte_offre($o, $o['raison'],
+            (bool) ($o['exacte'] ?? false), isset($o['favori']) ? (bool) $o['favori'] : null,
+            '/tableau-de-bord'); ?></div>
       <?php elseif (!$recherchees): ?>
         <div class="vide">
           <span aria-hidden="true"><?= icone('etincelle', 32) ?></span>

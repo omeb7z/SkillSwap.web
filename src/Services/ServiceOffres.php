@@ -8,10 +8,23 @@ final class ServiceOffres extends Service
     {
         return $this->db->un(
             "SELECT o.*, c.nom AS competence, c.categorie_id, k.nom AS categorie, k.couleur,
-                    u.prenom || ' ' || u.nom AS intervenant, u.actif AS intervenant_actif, u.filiere AS intervenant_filiere
+                    u.prenom || ' ' || u.nom AS intervenant, u.actif AS intervenant_actif,
+                    u.filiere AS intervenant_filiere, u.verifie AS intervenant_verifie, u.avatar AS intervenant_avatar
              FROM offre o JOIN utilisateur u ON u.id = o.intervenant_id
              LEFT JOIN competence c ON c.id = o.competence_id LEFT JOIN categorie k ON k.id = c.categorie_id
              WHERE o.id = ?", [$id]);
+    }
+
+    /** Demande d'apprentissage encore ouverte, visible et répondue par un autre étudiant. */
+    public function demandeOuverte(int $id, int $uid): ?array
+    {
+        return $this->db->un(
+            "SELECT o.* FROM offre o
+             JOIN utilisateur u ON u.id = o.intervenant_id
+             JOIN competence c ON c.id = o.competence_id
+             JOIN categorie k ON k.id = c.categorie_id
+             WHERE o.id = ? AND o.type = 'RECHERCHE' AND o.etat = 'PUBLIEE' AND o.masquee = 0
+               AND o.intervenant_id <> ? AND u.actif = 1 AND k.active = 1", [$id, $uid]);
     }
 
     private function offreDe(int $id, int $uid): array
@@ -31,15 +44,16 @@ final class ServiceOffres extends Service
     }
 
     /** Ce qui empêche la publication d'une offre (offre « incomplète »). */
-    public static function champsManquants(array $o, int $creneauxFuturs): array
+    public static function champsManquants(array $o, int $creneauxFuturs, ?string $type = null): array
     {
         $manque = [];
+        $type ??= (string) ($o['type'] ?? 'PROPOSITION');
         if (empty($o['competence_id'])) $manque[] = 'compétence';
         if (empty($o['description']) || mb_strlen((string) $o['description']) < 20) $manque[] = 'description (20 caractères min.)';
         if (empty($o['niveau'])) $manque[] = 'niveau';
         if (empty($o['duree'])) $manque[] = 'durée';
         if (empty($o['mode'])) $manque[] = 'mode de déroulement';
-        if ($creneauxFuturs === 0) $manque[] = 'au moins un créneau futur';
+        if ($type === 'PROPOSITION' && $creneauxFuturs === 0) $manque[] = 'au moins un créneau futur';
         return $manque;
     }
 
@@ -48,6 +62,16 @@ final class ServiceOffres extends Service
     {
         $titre = $this->texte($d['titre'] ?? null, 'Titre', 3, 80);
         $description = $this->texte($d['description'] ?? null, 'Description', 0, 1500, false);
+        $type = strtoupper(trim((string) ($d['type'] ?? 'PROPOSITION')));
+        $this->exiger(in_array($type, ['PROPOSITION', 'RECHERCHE'], true), 'Type de publication invalide.');
+        $reponseA = null;
+        if (isset($d['reponse_a']) && $d['reponse_a'] !== null && (string) $d['reponse_a'] !== '') {
+            $this->exiger(ctype_digit((string) $d['reponse_a']), 'Demande d’apprentissage invalide.');
+            $reponseA = (int) $d['reponse_a'];
+            $this->exiger($this->demandeOuverte($reponseA, $uid) !== null,
+                'Cette demande d’apprentissage n’est plus disponible.');
+            $type = 'PROPOSITION';
+        }
 
         $competenceBrute = $d['competence_id'] ?? null;
         $this->exiger($competenceBrute === null || is_scalar($competenceBrute), 'Compétence invalide.');
@@ -75,14 +99,18 @@ final class ServiceOffres extends Service
             $duree = (int) $duree;
         }
 
-        return $this->db->transaction(function () use ($uid, $id, $titre, $description, $competence, $niveau, $mode, $duree) {
+        return $this->db->transaction(function () use ($uid, $id, $titre, $description, $competence, $niveau,
+            $mode, $duree, $type, $reponseA) {
             $t = $this->maintenant();
             if ($id === null) {
                 return $this->db->inserer(
-                    'INSERT INTO offre(intervenant_id, titre, competence_id, description, niveau, duree, mode, cree_le, modifie_le)
-                     VALUES (?,?,?,?,?,?,?,?,?)', [$uid, $titre, $competence, $description, $niveau, $duree, $mode, $t, $t]);
+                    'INSERT INTO offre(intervenant_id, type, reponse_a, titre, competence_id, description, niveau, duree, mode, cree_le, modifie_le)
+                     VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                    [$uid, $type, $reponseA, $titre, $competence, $description, $niveau, $duree, $mode, $t, $t]);
             }
             $o = $this->offreDe($id, $uid);
+            $this->exiger($o['etat'] !== 'PUBLIEE' || $o['type'] === $type,
+                'Le type de publication ne peut plus être modifié après publication.');
             $ancienne = $o['duree'] !== null ? (int) $o['duree'] : null;
             if ($ancienne !== $duree && $this->aSeancesAttribuees($id)) {
                 throw new ErreurMetier('La durée ne peut plus être modifiée : des séances ont déjà été acceptées.', 'RG17');
@@ -90,10 +118,11 @@ final class ServiceOffres extends Service
             if ($ancienne !== $duree && $this->db->valeur('SELECT 1 FROM creneau WHERE offre_id = ? AND supprime = 0', [$id])) {
                 throw new ErreurMetier('Supprimez d\'abord les créneaux existants pour changer la durée.', 'RG02');
             }
-            $this->db->executer('UPDATE offre SET titre=?, competence_id=?, description=?, niveau=?, duree=?, mode=?, modifie_le=?
-                                 WHERE id=?', [$titre, $competence, $description, $niveau, $duree, $mode, $t, $id]);
+            $this->db->executer('UPDATE offre SET type=?, reponse_a=?, titre=?, competence_id=?, description=?, niveau=?, duree=?, mode=?, modifie_le=?
+                                 WHERE id=?', [$type, $reponseA, $titre, $competence, $description, $niveau, $duree, $mode, $t, $id]);
             if ($o['etat'] === 'PUBLIEE') {
-                $manque = self::champsManquants($this->offre($id), 1);
+                $manque = self::champsManquants($this->offre($id),
+                    $type === 'PROPOSITION' ? $this->creneauxFutursLibres($id) : 0, $type);
                 $this->exiger(!$manque, 'Une offre publiée doit rester complète. Il manque : ' . implode(', ', $manque) . '.');
             }
             return $id;
@@ -114,9 +143,21 @@ final class ServiceOffres extends Service
             $o = $this->offreDe($id, $uid);
             $this->exiger(!(int) $o['masquee'], "Cette offre a été masquée par l'administration.");
             $this->exiger($o['etat'] !== 'PUBLIEE', "L'offre est déjà publiée.");
-            $manque = self::champsManquants($o, $this->creneauxFutursLibres($id));
+            $manque = self::champsManquants($o, $this->creneauxFutursLibres($id), (string) $o['type']);
             $this->exiger(!$manque, 'Offre incomplète. Il manque : ' . implode(', ', $manque) . '.', 'RG04');
             $this->db->executer("UPDATE offre SET etat = 'PUBLIEE', modifie_le = ? WHERE id = ?", [$this->maintenant(), $id]);
+            if ($o['type'] === 'RECHERCHE') {
+                $this->notifier((int) $o['intervenant_id'], "Votre demande d’apprentissage « {$o['titre']} » est publiée.",
+                    "/offres/$id", 'SYSTEME');
+            }
+            if (!empty($o['reponse_a'])) {
+                $demande = $this->db->un('SELECT * FROM offre WHERE id = ?', [(int) $o['reponse_a']]);
+                if ($demande !== null) {
+                    $this->notifier((int) $demande['intervenant_id'],
+                        "Une proposition de séance répond à votre demande « {$demande['titre']} ».",
+                        "/offres/$id", 'SYSTEME');
+                }
+            }
         });
     }
 
@@ -135,6 +176,8 @@ final class ServiceOffres extends Service
     {
         $o = $this->offreDe($id, $uid);
         $this->exiger($o['etat'] !== 'ARCHIVEE', "Impossible d'ajouter un créneau à une offre archivée.");
+        $this->exiger($o['type'] === 'PROPOSITION',
+            "Une demande d'apprentissage n'a pas de créneaux : laissez un autre étudiant vous proposer une séance.");
         $this->exiger($o['duree'] && $o['mode'], "Choisissez d'abord la durée et le mode de l'offre.");
         $debut = Horloge::lire($debutTxt);
         $fin = Horloge::lire($finTxt);
@@ -188,7 +231,8 @@ final class ServiceOffres extends Service
             "SELECT o.*, c.nom AS competence, k.nom AS categorie, k.couleur,
                (SELECT COUNT(*) FROM creneau cr WHERE cr.offre_id = o.id AND cr.supprime = 0 AND cr.debut > ?) AS futurs,
                (SELECT COUNT(*) FROM reservation r JOIN creneau cr ON cr.id = r.creneau_id
-                  WHERE cr.offre_id = o.id AND r.etat = 'EN_ATTENTE') AS demandes
+                  WHERE cr.offre_id = o.id AND r.etat = 'EN_ATTENTE') AS demandes,
+               (SELECT COUNT(*) FROM offre p WHERE p.reponse_a = o.id AND p.etat = 'PUBLIEE' AND p.masquee = 0) AS propositions
              FROM offre o LEFT JOIN competence c ON c.id = o.competence_id LEFT JOIN categorie k ON k.id = c.categorie_id
              WHERE o.intervenant_id = ? ORDER BY o.modifie_le DESC", [$this->maintenant(), $uid]);
     }
@@ -196,14 +240,16 @@ final class ServiceOffres extends Service
     private function sqlCatalogue(): string
     {
         return "SELECT o.*, c.nom AS competence, k.id AS categorie_id, k.nom AS categorie, k.couleur,
-                   u.prenom || ' ' || u.nom AS intervenant,
+                   u.prenom || ' ' || u.nom AS intervenant, u.verifie AS intervenant_verifie,
+                   u.avatar AS intervenant_avatar, u.filiere AS intervenant_filiere,
                    (SELECT ROUND(AVG(e.note), 1) FROM evaluation e WHERE e.cible_id = o.intervenant_id) AS note,
                    (SELECT MIN(cr.debut) FROM creneau cr WHERE cr.offre_id = o.id AND cr.supprime = 0 AND cr.debut > :now
                       AND NOT EXISTS (SELECT 1 FROM reservation r WHERE r.creneau_id = cr.id
                                       AND r.etat IN " . self::ETATS_ATTRIBUES . ")) AS prochain
                 FROM offre o JOIN utilisateur u ON u.id = o.intervenant_id
                 JOIN competence c ON c.id = o.competence_id JOIN categorie k ON k.id = c.categorie_id
-                WHERE o.etat = 'PUBLIEE' AND o.masquee = 0 AND u.actif = 1 AND k.active = 1";
+                WHERE o.etat = 'PUBLIEE' AND o.masquee = 0 AND u.actif = 1 AND k.active = 1
+                  AND o.type = 'PROPOSITION'";
     }
 
     /** Recherche multicritère dans les offres publiées (RG04). */
@@ -239,7 +285,46 @@ final class ServiceOffres extends Service
                                         AND r.etat IN ' . self::ETATS_ATTRIBUES . '))';
             $p['date'] = $date;
         }
-        return $this->db->tous($sql . ' ORDER BY (prochain IS NULL), prochain', $p);
+        $duree = is_scalar($f['duree'] ?? null) ? (int) $f['duree'] : 0;
+        if (in_array($duree, [1, 2], true)) {
+            $sql .= ' AND o.duree = :duree';
+            $p['duree'] = $duree;
+        }
+        $tri = is_scalar($f['tri'] ?? null) ? (string) $f['tri'] : 'pertinence';
+        $ordre = match ($tri) {
+            'recent' => 'o.cree_le DESC, o.id DESC',
+            'note' => '(note IS NULL), note DESC, o.id DESC',
+            'disponible' => '(prochain IS NULL), prochain, o.id DESC',
+            default => '(prochain IS NULL), prochain, (note IS NULL), note DESC',
+        };
+        return $this->db->tous($sql . ' ORDER BY ' . $ordre, $p);
+    }
+
+    /** Demandes d'apprentissage publiées, avec l'auteur et la compétence visée. */
+    public function demandesApprentissage(array $f = []): array
+    {
+        $sql = "SELECT o.*, c.nom AS competence, k.id AS categorie_id, k.nom AS categorie, k.couleur,
+                       u.prenom || ' ' || u.nom AS intervenant, u.filiere AS intervenant_filiere,
+                       u.verifie AS intervenant_verifie, u.avatar AS intervenant_avatar,
+                       (SELECT ROUND(AVG(e.note), 1) FROM evaluation e WHERE e.cible_id = u.id) AS note,
+                       (SELECT COUNT(*) FROM offre p WHERE p.reponse_a = o.id AND p.etat = 'PUBLIEE'
+                          AND p.masquee = 0) AS propositions
+                FROM offre o JOIN utilisateur u ON u.id = o.intervenant_id
+                JOIN competence c ON c.id = o.competence_id JOIN categorie k ON k.id = c.categorie_id
+                WHERE o.etat = 'PUBLIEE' AND o.masquee = 0 AND o.type = 'RECHERCHE'
+                  AND u.actif = 1 AND k.active = 1";
+        $p = [];
+        $q = is_scalar($f['q'] ?? null) ? trim((string) $f['q']) : '';
+        if ($q !== '') {
+            $sql .= ' AND (o.titre LIKE :q OR c.nom LIKE :q OR o.description LIKE :q)';
+            $p['q'] = '%' . $q . '%';
+        }
+        $cat = is_scalar($f['categorie'] ?? null) ? (int) $f['categorie'] : 0;
+        if ($cat > 0) {
+            $sql .= ' AND k.id = :cat';
+            $p['cat'] = $cat;
+        }
+        return $this->db->tous($sql . ' ORDER BY o.cree_le DESC', $p);
     }
 
     /**
@@ -265,10 +350,17 @@ final class ServiceOffres extends Service
             $exacte = in_array((int) $l['competence_id'], $recherchees, true);
             $l['exacte'] = $exacte;
             $l['score'] = round(($exacte ? 3 : 1) + ((float) ($l['note'] ?? 0)) / 5, 2);
+            $l['pourcentage'] = (int) min(100, round(($l['score'] / 3.99) * 100));
             $l['raison'] = $exacte ? "Vous cherchez « {$l['competence']} »" : "Même catégorie : {$l['categorie']}";
             $resultat[] = $l;
         }
         usort($resultat, fn($a, $b) => [$b['score'], $a['prochain']] <=> [$a['score'], $b['prochain']]);
         return array_slice($resultat, 0, $limite);
+    }
+
+    /** Alias explicite utilisé par la page de mise en relation. */
+    public function matching(int $uid, int $limite = 12): array
+    {
+        return $this->suggestions($uid, $limite);
     }
 }

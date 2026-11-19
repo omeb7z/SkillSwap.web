@@ -6,8 +6,53 @@ final class AdminControleur extends Controleur
     public function tableau(): never
     {
         Securite::exigerAdmin();
+        $this->svcNotifications()->envoyerRappels();
+        $this->svcNotifications()->envoyerEmailsEnAttente();
         vue('admin/tableau', ['titre' => 'Administration', 's' => $this->svcAdmin()->tableauDeBord(),
             'litiges' => $this->svcAdmin()->litigesOuverts(), 'aTraiter' => $this->svcAdmin()->reservationsATraiter(),
+            'incoherences' => $this->svcAdmin()->verifierCoherence(),
+            'verifications' => array_slice($this->svcAdmin()->verifications('EN_ATTENTE'), 0, 3),
+            'signalements' => array_slice($this->svcSignalements()->tous('NOUVEAU'), 0, 3)]);
+    }
+
+    public function verifications(): never
+    {
+        Securite::exigerAdmin();
+        $etat = in_array($this->get('etat'), ['EN_ATTENTE', 'VERIFIEE', 'REJETEE', 'TOUTES'], true)
+            ? $this->get('etat') : 'EN_ATTENTE';
+        vue('admin/verifications', ['titre' => 'Vérifications étudiantes', 'etat' => $etat,
+            'demandes' => $this->svcAdmin()->verifications($etat)]);
+    }
+
+    public function deciderVerification(string $id): never
+    {
+        $u = Securite::exigerAdmin();
+        $this->tenter(fn() => $this->svcComptes()->deciderVerification((int) $u['id'], (int) $id,
+            (string) $this->post('decision'), $this->post('motif')), 'Décision de vérification enregistrée.');
+        rediriger('/admin/verifications');
+    }
+
+    public function signalements(): never
+    {
+        Securite::exigerAdmin();
+        $etat = in_array($this->get('etat'), ['NOUVEAU', 'TRAITE', 'REJETE'], true) ? $this->get('etat') : 'NOUVEAU';
+        vue('admin/signalements', ['titre' => 'Signalements', 'etat' => $etat,
+            'signalements' => $this->svcSignalements()->tous($etat)]);
+    }
+
+    public function traiterSignalement(string $id): never
+    {
+        $u = Securite::exigerAdmin();
+        $this->tenter(fn() => $this->svcSignalements()->traiter((int) $u['id'], (int) $id,
+            $this->post('decision'), $this->post('motif')), 'Signalement traité.');
+        rediriger('/admin/signalements');
+    }
+
+    public function portefeuilles(): never
+    {
+        Securite::exigerAdmin();
+        vue('admin/portefeuilles', ['titre' => 'Portefeuilles',
+            'portefeuilles' => $this->svcAdmin()->portefeuilles(),
             'incoherences' => $this->svcAdmin()->verifierCoherence()]);
     }
 

@@ -50,18 +50,33 @@ abstract class Service
         return $v;
     }
 
-    public function notifier(int $destinataire, string $message, ?string $lien = null): void
+    public function notifier(int $destinataire, string $message, ?string $lien = null,
+                             string $type = 'SYSTEME', ?int $reservation = null): void
     {
-        $this->db->executer('INSERT INTO notification(destinataire_id, message, lien, cree_le) VALUES (?,?,?,?)',
-            [$destinataire, $message, $lien, $this->maintenant()]);
+        $destinataireExiste = (bool) $this->db->valeur(
+            'SELECT 1 FROM utilisateur WHERE id = ? AND actif = 1', [$destinataire]);
+        if (!$destinataireExiste) {
+            return;
+        }
+        $email = (int) ($this->db->valeur(
+            "SELECT CASE WHEN email_notifications = 1 AND ? = '1' THEN 1 ELSE 0 END
+             FROM utilisateur WHERE id = ?",
+            [App::config()['mail']['enabled'] ? '1' : '0', $destinataire]
+        ) ?? 0);
+        $this->db->executer(
+            'INSERT OR IGNORE INTO notification(destinataire_id, type, reservation_id, message, lien, email_a_envoyer, cree_le)
+             VALUES (?,?,?,?,?,?,?)',
+            [$destinataire, $type, $reservation, $message, $lien, $email, $this->maintenant()]
+        );
     }
 
     /**
-     * Applique un mouvement au portefeuille ET l'inscrit dans l'historique (RG16).
+     * Inscrit un mouvement dans le livret (RG16).
      *
-     * L'UPDATE est gardé par une condition : si le solde ne suffit pas, aucune
-     * ligne n'est modifiée et on lève une erreur, ce qui annule toute la
-     * transaction. Le solde ne peut donc jamais devenir négatif.
+     * Le solde du portefeuille est un cache mis à jour par les déclencheurs
+     * SQLite après insertion. On vérifie d'abord le solde pour produire un
+     * message clair ; le déclencheur reste la barrière ultime en cas de
+     * concurrence ou d'écriture directe.
      */
     protected function mouvement(int $etudiant, string $type, int $quantite, ?int $reservation, string $libelle): void
     {
@@ -71,19 +86,24 @@ abstract class Service
         [$ed, $eb] = Libelles::EFFETS[$type];
         $ed *= $quantite;
         $eb *= $quantite;
-        $n = $this->db->executer(
-            'UPDATE portefeuille SET disponible = disponible + ?, bloque = bloque + ?
-             WHERE etudiant_id = ? AND disponible + ? >= 0 AND bloque + ? >= 0',
-            [$ed, $eb, $etudiant, $ed, $eb]);
-        $this->exiger($n === 1, 'Solde insuffisant pour cette opération.', 'RG16');
+        $p = $this->db->un('SELECT disponible, bloque FROM portefeuille WHERE etudiant_id = ?', [$etudiant]);
+        $this->exiger($p !== null, 'Portefeuille introuvable.', 'RG16');
+        $this->exiger((int) $p['disponible'] + $ed >= 0 && (int) $p['bloque'] + $eb >= 0,
+            'Solde insuffisant pour cette opération.', 'RG16');
         try {
             $this->db->executer(
                 'INSERT INTO mouvement(etudiant_id, reservation_id, type, quantite, effet_disponible, effet_bloque, libelle, cree_le)
                  VALUES (?,?,?,?,?,?,?,?)',
                 [$etudiant, $reservation, $type, $quantite, $ed, $eb, $libelle, $this->maintenant()]);
-        } catch (PDOException) {
-            // Index unique : ce mouvement a déjà eu lieu pour cette réservation
-            throw new ErreurMetier('Cette opération sur les crédits a déjà été effectuée.', 'RG11');
+        } catch (PDOException $e) {
+            $message = $e->getMessage();
+            if (str_contains($message, 'UNIQUE') || str_contains($message, 'unique')) {
+                throw new ErreurMetier('Cette opération sur les crédits a déjà été effectuée.', 'RG11');
+            }
+            if (str_contains($message, 'Solde insuffisant')) {
+                throw new ErreurMetier('Solde insuffisant pour cette opération.', 'RG16');
+            }
+            throw $e;
         }
     }
 

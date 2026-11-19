@@ -19,6 +19,8 @@ Le paquet contient :
 ```text
 htdocs/
 ├── .htaccess
+├── .env.example
+├── README.md
 ├── index.php
 ├── config.php
 ├── manifest.webmanifest
@@ -34,7 +36,9 @@ htdocs/
 │   └── schema.sql
 ├── data/
 │   ├── .htaccess
-│   └── logs/
+│   ├── logs/
+│   │   └── .htaccess
+│   └── uploads/
 │       └── .htaccess
 ├── apk/
 │   ├── SkillSwap-Campus.apk
@@ -104,7 +108,7 @@ hors-ligne ne fonctionneront pas correctement.
    N’envoyez pas le dossier `skillswap_final` lui-même, sinon le site serait
    accessible sous `/skillswap_final/`.
 6. Attendez la fin du transfert et vérifiez que `data/` ne contient que
-   `.htaccess` et `logs/.htaccess`.
+   `.htaccess`, `logs/.htaccess` et `uploads/.htaccess`.
 
 ### Méthode B — Gestionnaire de fichiers web
 
@@ -132,6 +136,7 @@ base, les journaux et le fichier de premier accès.
 |---|---|
 | `data/` | `755`, puis `775` si PHP ne peut pas écrire |
 | `data/logs/` | `755`, puis `775` si PHP ne peut pas écrire |
+| `data/uploads/` | `755`, puis `775` si PHP ne peut pas écrire |
 | Fichiers `.htaccess` | `644` |
 | `src/`, `vues/`, `database/` | `755` (lecture seule pour PHP) |
 
@@ -188,29 +193,32 @@ si son dossier est lisible par PHP.
 
 ### Première configuration métier
 
-Une base fraîche ne contient aucune catégorie ni compétence. Avant d’ouvrir le
-site aux étudiants :
+Une base fraîche est créée avec un catalogue de référence : 6 catégories
+(Programmation, Langues, Communication orale, Maths & sciences, Méthodes &
+outils, Création & design) et leurs compétences. Elle ne contient en revanche
+aucun compte étudiant, aucune offre et aucune activité. Avant d’ouvrir le site
+aux étudiants :
 
 1. Connectez-vous en administrateur.
-2. Ouvrez **Administration → Catégories**.
-3. Dans **Nouvelle catégorie**, créez au moins une catégorie active, par exemple
-   « Informatique ».
-4. Dans chaque catégorie, ajoutez les compétences avec le champ
-   **Nouvelle compétence** (par exemple « Python », « HTML/CSS », « Anglais »).
-5. Vérifiez qu’au moins une catégorie et une compétence sont actives : sans
+2. Ouvrez **Administration → Catégories** et vérifiez que les catégories et
+   compétences préchargées sont actives. Ajoutez-en si votre campus a besoin
+   d’autres domaines.
+3. Vérifiez qu’au moins une catégorie et une compétence sont actives : sans
    cela, un étudiant ne peut pas publier d’offre.
-6. Ouvrez **Administration → Comptes** pour vérifier les comptes et
+4. Ouvrez **Administration → Comptes** pour vérifier les comptes et
    **Administration → Modération** pour les offres.
 
-> **Pourquoi le catalogue est vide après une installation neuve ?**
-> L’archive ne contient volontairement aucune base de démonstration ni aucune
-> offre. Une base fraîche démarre avec zéro offre : ce n’est pas un bug. Les
-> offres sont créées par les étudiants, et une offre ne peut être publiée
-> qu’avec au moins un créneau **futur**.
+> **Pourquoi le catalogue d’offres est-il vide après une installation neuve ?**
+> L’archive ne contient volontairement aucune base de démonstration, aucun
+> compte étudiant et aucune offre. Seul le catalogue de référence (catégories
+> et compétences) est préchargé. Une base fraîche démarre donc avec zéro offre :
+> ce n’est pas un bug. Les offres sont créées par les étudiants, et une offre ne
+> peut être publiée qu’avec au moins un créneau **futur**.
 
 Pour créer une première offre de test :
 
-1. Créez ou connectez un compte étudiant (il reçoit automatiquement 2 h).
+1. Créez ou connectez un compte étudiant (il reçoit le bonus de bienvenue
+   configuré, 2 h par défaut).
 2. Ouvrez **Proposer une séance** (`/offres/nouvelle`).
 3. Choisissez la catégorie et la compétence créées à l’étape précédente,
    puis renseignez un titre, une description d’au moins 20 caractères, le

@@ -1,4 +1,5 @@
 <div class="entete"><div><h1>Comptes</h1><p>Désactiver un compte bloque sa connexion et annule ses demandes en attente. Ses séances acceptées restent à traiter depuis le tableau de bord.</p></div>
+  <a class="bouton second" href="<?= e(url('/admin/verifications')) ?>"><?= icone('badge', 16) ?> Vérifications</a>
   <form method="get" role="search" class="recherche-entete">
     <input type="search" name="q" value="<?= e($q) ?>" placeholder="Nom, prénom ou courriel" aria-label="Rechercher un compte">
     <button class="bouton petit second" type="submit"><?= icone('recherche', 16) ?> Chercher</button>
@@ -10,7 +11,10 @@
     <tbody>
     <?php foreach ($comptes as $c): ?>
       <tr>
-        <td><b><?= e($c['prenom'] . ' ' . $c['nom']) ?></b><?= $c['role'] === 'ADMIN' ? ' <span class="etat ok">Admin</span>' : '' ?><br><small><?= e($c['email']) ?></small></td>
+        <td><b><?= e($c['prenom'] . ' ' . $c['nom']) ?></b>
+          <?= $c['role'] === 'ADMIN' ? ' <span class="etat ok">Admin</span>' : badge_verifie($c['verifie'] ?? 0, true) ?>
+          <?php if ($c['role'] === 'ETUDIANT' && !(int) ($c['verifie'] ?? 0)): ?><br><small class="discret">Compte non vérifié</small><?php endif; ?>
+          <br><small><?= e($c['email']) ?></small></td>
         <td><?= e($c['filiere'] ?: '—') ?></td>
         <td><?= $c['role'] === 'ETUDIANT' ? '<b>' . (int) $c['disponible'] . ' h</b> / ' . (int) $c['bloque'] . ' h' : '—' ?></td>
         <td><?= e($c['note'] ?? '—') ?></td>

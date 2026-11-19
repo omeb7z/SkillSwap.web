@@ -19,8 +19,14 @@ final class ServiceEvaluations extends Service
             } catch (PDOException) {
                 throw new ErreurMetier('Vous avez déjà évalué cette séance.', 'RG15');
             }
-            $this->notifier($cible, "Vous avez reçu une évaluation ($note/5) pour « {$r['titre']} ».", "/profil/$cible");
+            $this->notifier($cible, "Vous avez reçu une évaluation ($note/5) pour « {$r['titre']} ».", "/profil/$cible",
+                'EVALUATION');
         });
+        $cible = (int) ($this->db->valeur(
+            'SELECT cible_id FROM evaluation WHERE reservation_id = ? AND auteur_id = ?', [$rid, $uid]) ?? 0);
+        if ($cible > 0) {
+            (new ServiceBadges($this->db))->mettreAJour($cible);
+        }
     }
 
     public function recues(int $uid): array
@@ -30,6 +36,14 @@ final class ServiceEvaluations extends Service
             FROM evaluation e JOIN utilisateur a ON a.id = e.auteur_id JOIN reservation r ON r.id = e.reservation_id
             JOIN creneau c ON c.id = r.creneau_id JOIN offre o ON o.id = c.offre_id
             WHERE e.cible_id = ? ORDER BY e.cree_le DESC", [$uid]);
+    }
+
+    public function envoyees(int $uid): array
+    {
+        return $this->db->tous("SELECT e.*, c.prenom || ' ' || c.nom AS cible, o.titre
+            FROM evaluation e JOIN utilisateur c ON c.id = e.cible_id JOIN reservation r ON r.id = e.reservation_id
+            JOIN creneau cr ON cr.id = r.creneau_id JOIN offre o ON o.id = cr.offre_id
+            WHERE e.auteur_id = ? ORDER BY e.cree_le DESC", [$uid]);
     }
 
     public function de(int $rid, int $auteur): ?array

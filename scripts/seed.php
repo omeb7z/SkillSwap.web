@@ -16,6 +16,11 @@ if (PHP_SAPI !== 'cli') {
  *
  * Usage : php scripts/seed.php
  */
+// Les comptes de démonstration utilisent ce domaine pour être vérifiés ;
+// une installation réelle configure ses propres domaines dans l'environnement.
+if (getenv('SKILLSWAP_INSTITUTIONAL_DOMAINS') === false) {
+    putenv('SKILLSWAP_INSTITUTIONAL_DOMAINS=etu.skillswap.ma');
+}
 require __DIR__ . '/../src/bootstrap.php';
 
 const MDP = 'Campus2026!';
@@ -51,11 +56,20 @@ $categories = [
     ['Design & outils', 'Créer des interfaces et des visuels', '#8e44ad', ['Figma', 'Canva', 'Montage vidéo']],
     ['Bureautique', 'Être efficace avec les outils du quotidien', '#00838f', ['Excel', 'Word avancé', 'PowerPoint']],
 ];
+// La migration installe déjà le catalogue de référence. On le réutilise pour
+// que le jeu de démonstration ne crée jamais de catégorie en double.
+$alias = ['Design & outils' => 'Création & design', 'Bureautique' => 'Méthodes & outils'];
 $comp = [];
 foreach ($categories as [$nom, $desc, $couleur, $liste]) {
-    $kid = $S['cat']->creerCategorie($nom, $desc, $couleur);
+    $nomCategorie = $alias[$nom] ?? $nom;
+    $kid = (int) ($db->valeur('SELECT id FROM categorie WHERE nom = ?', [$nomCategorie]) ?? 0);
+    if ($kid === 0) {
+        $kid = $S['cat']->creerCategorie($nomCategorie, $desc, $couleur);
+    }
     foreach ($liste as $c) {
-        $comp[$c] = $S['cat']->ajouterCompetence($kid, $c);
+        $cid = (int) ($db->valeur(
+            'SELECT id FROM competence WHERE categorie_id = ? AND nom = ?', [$kid, $c]) ?? 0);
+        $comp[$c] = $cid > 0 ? $cid : $S['cat']->ajouterCompetence($kid, $c);
     }
 }
 

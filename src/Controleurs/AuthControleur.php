@@ -21,8 +21,9 @@ final class AuthControleur extends Controleur
     private function afficherBienvenue(): never
     {
         vue('auth/bienvenue', ['titre' => 'Bienvenue', 'pleinEcran' => true,
-            'stats' => $this->svcAdmin()->tableauDeBord(),
-            'vitrine' => array_slice($this->svcOffres()->rechercher(), 0, 3)]);
+            'stats' => $this->svcAdmin()->statistiquesPubliques(),
+            'creditsBienvenue' => (int) App::config()['welcome_credits'],
+            'vitrine' => array_slice($this->svcOffres()->rechercher(['tri' => 'recent']), 0, 3)]);
     }
 
     public function inscription(): never
@@ -53,8 +54,19 @@ final class AuthControleur extends Controleur
                 [$ok, $uid] = $this->tenter(fn() => $this->svcComptes()->inscrire($this->post('nom'), $this->post('prenom'),
                     $this->post('email'), $this->post('mot_de_passe'), $this->post('confirmation'), $this->post('filiere')));
                 if ($ok) {
-                    Securite::connecter($this->svcComptes()->utilisateur($uid));
-                    flash('succes', 'Compte créé ! Deux heures de crédit vous attendent. Suivez les étapes pour démarrer.');
+                    $compte = $this->svcComptes()->utilisateur($uid);
+                    Securite::connecter($compte);
+                    $credits = max(0, (int) App::config()['welcome_credits']);
+                    $heures = $credits . ' heure' . ($credits > 1 ? 's' : '');
+                    if ($compte !== null && (int) $compte['verifie'] === 1) {
+                        flash('succes', $credits > 0
+                            ? "Compte créé et vérifié ! $heures de bienvenue ont été ajoutées à votre portefeuille."
+                            : 'Compte créé et vérifié ! Suivez les étapes pour démarrer.');
+                    } else {
+                        flash('succes', $credits > 0
+                            ? "Compte créé ! Faites vérifier votre statut étudiant depuis vos paramètres pour recevoir $heures de bienvenue."
+                            : 'Compte créé ! Faites vérifier votre statut étudiant depuis vos paramètres.');
+                    }
                     rediriger('/tableau-de-bord');
                 }
             }

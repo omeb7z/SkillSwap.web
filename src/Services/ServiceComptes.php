@@ -4,11 +4,46 @@ declare(strict_types=1);
 /** Comptes, profils, portefeuille (RG01, RG16, RG18). */
 final class ServiceComptes extends Service
 {
-    public const CREDITS_BIENVENUE = 2;
+    public const CREDITS_BIENVENUE = 2; // valeur historique, la configuration fait foi
     private const MAX_ECHECS_EMAIL = 5;
     private const MAX_ECHECS_IP = 20;
     private const FENETRE_MINUTES = 15;
+    public const NIVEAUX_ETUDE = ['1A', '2A', '3A', 'M1', 'M2', 'DOCTORAT'];
     private static ?string $hashFactice = null;
+
+    private function creditsBienvenue(): int
+    {
+        return max(0, (int) (App::config()['welcome_credits'] ?? self::CREDITS_BIENVENUE));
+    }
+
+    private function estInstitutionnel(string $email): bool
+    {
+        $domaines = App::config()['institutional_domains'] ?? [];
+        if ((bool) (App::config()['auto_verify_all'] ?? false)) {
+            return true;
+        }
+        $domaine = strtolower((string) substr(strrchr($email, '@') ?: '', 1));
+        return $domaine !== '' && in_array($domaine, $domaines, true);
+    }
+
+    /**
+     * Attribue le bonus de bienvenue une seule fois. Le portefeuille existe
+     * déjà ; l'insertion du mouvement met à jour le cache via le déclencheur.
+     */
+    public function attribuerBienvenue(int $uid): bool
+    {
+        if ($this->creditsBienvenue() <= 0) {
+            return false;
+        }
+        $deja = (bool) $this->db->valeur(
+            "SELECT 1 FROM mouvement WHERE etudiant_id = ? AND type = 'BIENVENUE'", [$uid]);
+        if ($deja) {
+            return false;
+        }
+        $this->mouvement($uid, 'BIENVENUE', $this->creditsBienvenue(), null, 'Crédits de bienvenue');
+        $this->db->executer('UPDATE portefeuille SET bienvenue_attribuee = 1 WHERE etudiant_id = ?', [$uid]);
+        return true;
+    }
 
     private function validerMotDePasse(?string $mdp, ?string $confirmation = null, bool $verifierConf = true): void
     {
@@ -68,7 +103,11 @@ final class ServiceComptes extends Service
         });
     }
 
-    /** Crée un compte et attribue les 2 crédits de bienvenue une seule fois (RG01). */
+    /**
+     * Crée un compte. Un étudiant dont l'adresse appartient à un domaine
+     * institutionnel connu est vérifié immédiatement et reçoit le bonus ;
+     * les autres passent par la vérification du statut étudiant.
+     */
     public function inscrire(?string $nom, ?string $prenom, ?string $email, ?string $mdp, ?string $confirmation,
                              ?string $filiere, string $role = 'ETUDIANT'): int
     {
@@ -78,23 +117,33 @@ final class ServiceComptes extends Service
         $this->exiger(filter_var($email, FILTER_VALIDATE_EMAIL) !== false, 'Adresse électronique invalide.');
         $filiere = $this->texte($filiere, 'Filière', 2, 60, $role === 'ETUDIANT');
         $this->validerMotDePasse($mdp, $confirmation);
+        $verifieAuto = $role === 'ETUDIANT' && $this->estInstitutionnel($email);
 
-        return $this->db->transaction(function () use ($nom, $prenom, $email, $mdp, $filiere, $role) {
+        return $this->db->transaction(function () use ($nom, $prenom, $email, $mdp, $filiere, $role, $verifieAuto) {
             $this->exiger(!$this->db->valeur('SELECT 1 FROM utilisateur WHERE email = ?', [$email]),
                 'Cette adresse électronique est déjà utilisée.', 'RG01');
             try {
+                $t = $this->maintenant();
                 $uid = $this->db->inserer(
-                    'INSERT INTO utilisateur(nom, prenom, email, mot_de_passe_hash, role, filiere, cree_le) VALUES (?,?,?,?,?,?,?)',
-                    [$nom, $prenom, $email, password_hash((string) $mdp, PASSWORD_DEFAULT), $role, $filiere, $this->maintenant()]);
+                    'INSERT INTO utilisateur(nom, prenom, email, mot_de_passe_hash, role, filiere, verifie, verifie_le, cree_le)
+                     VALUES (?,?,?,?,?,?,?,?,?)',
+                    [$nom, $prenom, $email, password_hash((string) $mdp, PASSWORD_DEFAULT), $role, $filiere,
+                        $verifieAuto || $role === 'ADMIN' ? 1 : 0, $verifieAuto || $role === 'ADMIN' ? $t : null, $t]);
             } catch (PDOException) {
                 throw new ErreurMetier('Cette adresse électronique est déjà utilisée.', 'RG01');
             }
             if ($role === 'ETUDIANT') {
                 $this->db->executer('INSERT INTO portefeuille(etudiant_id) VALUES (?)', [$uid]);
-                $this->mouvement($uid, 'BIENVENUE', self::CREDITS_BIENVENUE, null, 'Crédits de bienvenue');
-                $this->db->executer('UPDATE portefeuille SET bienvenue_attribuee = 1 WHERE etudiant_id = ?', [$uid]);
-                $this->notifier($uid, 'Bienvenue sur SkillSwap Campus ! ' . self::CREDITS_BIENVENUE
-                    . ' heures vous ont été offertes.', '/portefeuille');
+                if ($verifieAuto) {
+                    $this->attribuerBienvenue($uid);
+                    $this->notifier($uid, 'Bienvenue sur SkillSwap Campus ! Votre compte étudiant est vérifié et '
+                        . $this->creditsBienvenue() . ' heures vous ont été offertes.', '/portefeuille', 'BIENVENUE');
+                    (new ServiceBadges($this->db))->mettreAJour($uid);
+                } else {
+                    $this->notifier($uid, 'Bienvenue sur SkillSwap Campus ! Faites vérifier votre statut étudiant '
+                        . 'pour recevoir vos ' . $this->creditsBienvenue() . ' heures de bienvenue.',
+                        '/parametres#verification', 'VERIFICATION');
+                }
             }
             return $uid;
         });
@@ -123,16 +172,23 @@ final class ServiceComptes extends Service
         }
         // Une connexion réussie efface les échecs récents de ce compte et de cette IP.
         $this->db->executer('DELETE FROM tentative_connexion WHERE email = ? OR ip = ?', [$email, $ip]);
+        $this->db->executer('UPDATE utilisateur SET derniere_activite = ? WHERE id = ?', [$this->maintenant(), $u['id']]);
+        $u['derniere_activite'] = $this->maintenant();
         return $u;
     }
 
     public function modifierProfil(int $uid, ?string $nom, ?string $prenom, ?string $filiere, ?string $bio,
-                                   array $proposees, array $recherchees): void
+                                   array $proposees, array $recherchees, ?string $niveauEtude = null,
+                                   ?bool $emailNotifications = null): void
     {
         $nom = $this->texte($nom, 'Nom', 2, 50);
         $prenom = $this->texte($prenom, 'Prénom', 2, 50);
         $filiere = $this->texte($filiere, 'Filière', 2, 60);
         $bio = $this->texte($bio, 'Présentation', 0, 400, false);
+        $niveauEtude = $niveauEtude !== null ? trim($niveauEtude) : null;
+        $this->exiger($niveauEtude === null || $niveauEtude === '' || in_array($niveauEtude, self::NIVEAUX_ETUDE, true),
+            'Niveau d’études invalide.');
+        $niveauEtude = $niveauEtude === '' ? null : $niveauEtude;
         $valides = array_map('intval', array_column($this->db->tous('SELECT id FROM competence'), 'id'));
         $filtrer = function (array $ids) use ($valides): array {
             $resultat = [];
@@ -149,9 +205,20 @@ final class ServiceComptes extends Service
         };
         $proposees = $filtrer($proposees);
         $recherchees = $filtrer($recherchees);
-        $this->db->transaction(function () use ($uid, $nom, $prenom, $filiere, $bio, $proposees, $recherchees) {
-            $this->db->executer('UPDATE utilisateur SET nom=?, prenom=?, filiere=?, bio=? WHERE id=?',
-                [$nom, $prenom, $filiere, $bio, $uid]);
+        $this->db->transaction(function () use ($uid, $nom, $prenom, $filiere, $bio, $proposees, $recherchees,
+            $niveauEtude, $emailNotifications) {
+            $champs = 'nom=?, prenom=?, filiere=?, bio=?';
+            $params = [$nom, $prenom, $filiere, $bio];
+            if ($niveauEtude !== null) {
+                $champs .= ', niveau_etude=?';
+                $params[] = $niveauEtude;
+            }
+            if ($emailNotifications !== null) {
+                $champs .= ', email_notifications=?';
+                $params[] = $emailNotifications ? 1 : 0;
+            }
+            $params[] = $uid;
+            $this->db->executer("UPDATE utilisateur SET $champs WHERE id=?", $params);
             $this->db->executer('DELETE FROM etudiant_competence WHERE etudiant_id = ?', [$uid]);
             foreach ($proposees as $c) {
                 $this->db->executer("INSERT INTO etudiant_competence VALUES (?, ?, 'PROPOSEE')", [$uid, $c]);
@@ -160,6 +227,7 @@ final class ServiceComptes extends Service
                 $this->db->executer("INSERT INTO etudiant_competence VALUES (?, ?, 'RECHERCHEE')", [$uid, $c]);
             }
         });
+        (new ServiceBadges($this->db))->mettreAJour($uid);
     }
 
     public function changerMotDePasse(int $uid, ?string $actuel, ?string $nouveau, ?string $confirmation): void
@@ -179,9 +247,24 @@ final class ServiceComptes extends Service
              WHERE ec.etudiant_id = ? AND ec.sens = ? ORDER BY k.nom, c.nom', [$uid, $sens]);
     }
 
+    /**
+     * Lecture du portefeuille : les soldes sont recalculés depuis le livret,
+     * le cache `portefeuille` ne sert qu'aux verrous et au drapeau de bienvenue.
+     */
     public function portefeuille(int $uid): ?array
     {
-        return $this->db->un('SELECT * FROM portefeuille WHERE etudiant_id = ?', [$uid]);
+        $p = $this->db->un(
+            'SELECT p.etudiant_id, p.bienvenue_attribuee,
+                    COALESCE(SUM(m.effet_disponible), 0) AS disponible,
+                    COALESCE(SUM(m.effet_bloque), 0) AS bloque
+             FROM portefeuille p LEFT JOIN mouvement m ON m.etudiant_id = p.etudiant_id
+             WHERE p.etudiant_id = ? GROUP BY p.etudiant_id', [$uid]);
+        if ($p === null) {
+            return null;
+        }
+        $p['disponible'] = (int) $p['disponible'];
+        $p['bloque'] = (int) $p['bloque'];
+        return $p;
     }
 
     public function historique(int $uid): array
@@ -203,5 +286,91 @@ final class ServiceComptes extends Service
     public function utilisateur(int $uid): ?array
     {
         return $this->db->un('SELECT * FROM utilisateur WHERE id = ?', [$uid]);
+    }
+
+    public function verificationEnAttente(int $uid): ?array
+    {
+        return $this->db->un("SELECT * FROM verification_demande
+            WHERE etudiant_id = ? AND etat = 'EN_ATTENTE' ORDER BY id DESC LIMIT 1", [$uid]);
+    }
+
+    public function demanderVerification(int $uid, string $typePreuve, ?string $message,
+                                            string $preuve, string $nomOriginal, string $typeMime): int
+    {
+        $u = $this->utilisateur($uid);
+        $this->exiger($u !== null, 'Compte introuvable.');
+        $this->exiger(!(int) $u['verifie'], 'Votre statut étudiant est déjà vérifié.');
+        $this->exiger(in_array($typePreuve, ['CARTE_ETUDIANT', 'CERTIFICAT_SCOLARITE', 'AUTRE'], true),
+            'Type de justificatif invalide.');
+        $message = $this->texte($message, 'Message', 0, 400, false);
+        $this->exiger(!$this->verificationEnAttente($uid), 'Une demande de vérification est déjà en attente.');
+        return $this->db->transaction(function () use ($uid, $typePreuve, $message, $preuve, $nomOriginal, $typeMime) {
+            $id = $this->db->inserer(
+                'INSERT INTO verification_demande(etudiant_id, type_preuve, preuve, nom_original, type_mime, message, cree_le)
+                 VALUES (?,?,?,?,?,?,?)',
+                [$uid, $typePreuve, $preuve, $nomOriginal, $typeMime, $message, $this->maintenant()]);
+            $this->notifier($uid, 'Votre demande de vérification a été envoyée. Un administrateur va l’examiner.',
+                '/parametres#verification', 'VERIFICATION');
+            return $id;
+        });
+    }
+
+    public function deciderVerification(int $admin, int $demandeId, string $decision, ?string $motif): void
+    {
+        $this->exiger(in_array($decision, ['VERIFIEE', 'REJETEE'], true), 'Décision invalide.');
+        $motif = $this->texte($motif, 'Motif', $decision === 'REJETEE' ? 5 : 0, 400, $decision === 'REJETEE');
+        $this->db->transaction(function () use ($admin, $demandeId, $decision, $motif) {
+            $d = $this->db->un('SELECT * FROM verification_demande WHERE id = ?', [$demandeId]);
+            $this->exiger($d !== null, 'Demande introuvable.');
+            $this->exiger($d['etat'] === 'EN_ATTENTE', 'Cette demande a déjà été traitée.');
+            $this->db->executer('UPDATE verification_demande SET etat=?, admin_id=?, motif=?, traite_le=? WHERE id=?',
+                [$decision, $admin, $motif, $this->maintenant(), $demandeId]);
+            $uid = (int) $d['etudiant_id'];
+            if ($decision === 'VERIFIEE') {
+                $this->db->executer('UPDATE utilisateur SET verifie=1, verifie_le=? WHERE id=?',
+                    [$this->maintenant(), $uid]);
+                $bonus = $this->attribuerBienvenue($uid);
+                $message = 'Votre statut étudiant est vérifié.';
+                if ($bonus) {
+                    $message .= ' Votre bonus de bienvenue est disponible !';
+                }
+                $this->notifier($uid, $message, '/portefeuille', 'VERIFICATION');
+            } else {
+                $this->notifier($uid, 'Votre demande de vérification est refusée : ' . ($motif ?: 'justificatif non conforme'),
+                    '/parametres#verification', 'VERIFICATION');
+            }
+            (new ServiceBadges($this->db))->mettreAJour($uid);
+        });
+    }
+
+    public function definirAvatar(int $uid, ?string $chemin): void
+    {
+        $this->db->executer('UPDATE utilisateur SET avatar = ? WHERE id = ?', [$chemin, $uid]);
+    }
+
+    public function modifierPreferences(int $uid, bool $emailNotifications): void
+    {
+        $this->db->executer('UPDATE utilisateur SET email_notifications = ? WHERE id = ?',
+            [$emailNotifications ? 1 : 0, $uid]);
+    }
+
+    /** @return array{0: ?float, 1: int, 2: int, 3: int} note, avis reçus, séances réalisées, heures données */
+    public function statistiquesEtudiant(int $uid): array
+    {
+        [$note, $avis] = $this->noteMoyenne($uid);
+        $seances = (int) ($this->db->valeur(
+            "SELECT COUNT(*) FROM reservation WHERE (beneficiaire_id = ? OR intervenant_id = ?) AND etat = 'REALISEE'",
+            [$uid, $uid]) ?? 0);
+        $heures = (int) ($this->db->valeur(
+            "SELECT COALESCE(SUM(quantite),0) FROM mouvement WHERE etudiant_id = ? AND type = 'TRANSFERT_ENTRANT'",
+            [$uid]) ?? 0);
+        return [$note, $avis, $seances, $heures];
+    }
+
+    public function badgesDe(int $uid): array
+    {
+        return $this->db->tous(
+            'SELECT b.*, ub.attribue_le FROM utilisateur_badge ub JOIN badge b ON b.id = ub.badge_id
+             WHERE ub.utilisateur_id = ? ORDER BY ub.attribue_le, b.id', [$uid]);
     }
 }

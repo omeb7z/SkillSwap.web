@@ -10,6 +10,16 @@ $bio = (string) ($u['bio'] ?? '');
   <a class="bouton second" href="<?= e(url('/profil/' . $u['id'])) ?>">Voir mon profil public <?= icone('fleche', 16) ?></a>
 </div>
 
+<div class="profil-entete panneau">
+  <?= avatar_utilisateur($u, 'avatar grand') ?>
+  <div>
+    <h2 style="margin:0"><?= e($u['prenom'] . ' ' . $u['nom']) ?> <?= badge_verifie($u['verifie'] ?? 0) ?></h2>
+    <p class="discret" style="margin:4px 0 0"><?= e($u['filiere'] ?: 'Filière non renseignée') ?><?php if (!empty($u['niveau_etude'])): ?>
+      · <?= e($u['niveau_etude']) ?><?php endif; ?></p>
+  </div>
+  <a class="bouton petit second" href="<?= e(url('/parametres#avatar')) ?>"><?= icone('reglages', 16) ?> Photo et paramètres</a>
+</div>
+
 <?= resume_erreurs($erreurs) ?>
 
 <form method="post">
@@ -37,11 +47,23 @@ $bio = (string) ($u['bio'] ?? '');
           <input id="email" type="email" value="<?= e($u['email']) ?>" disabled aria-describedby="email-aide">
           <div class="aide" id="email-aide">L’adresse identifie votre compte et ne peut pas être modifiée.</div>
         </div>
-        <div class="champ">
-          <label for="filiere">Filière</label>
-          <input id="filiere" type="text" name="filiere" value="<?= e($u['filiere']) ?>" autocomplete="organization"
-                 minlength="2" maxlength="60" required<?= attrs_erreur($erreurs, 'filiere', 'filiere-erreur') ?>>
-          <?= erreur_html($erreurs, 'filiere', 'filiere-erreur') ?>
+        <div class="ligne">
+          <div class="champ">
+            <label for="filiere">Filière</label>
+            <input id="filiere" type="text" name="filiere" value="<?= e($u['filiere']) ?>" autocomplete="organization"
+                   minlength="2" maxlength="60" required<?= attrs_erreur($erreurs, 'filiere', 'filiere-erreur') ?>>
+            <?= erreur_html($erreurs, 'filiere', 'filiere-erreur') ?>
+          </div>
+          <div class="champ">
+            <label for="niveau_etude">Niveau d’études</label>
+            <select id="niveau_etude" name="niveau_etude"<?= attrs_erreur($erreurs, 'niveau_etude', 'niveau-etude-erreur') ?>>
+              <option value="">Non précisé</option>
+              <?php foreach (ServiceComptes::NIVEAUX_ETUDE as $n): ?>
+                <option value="<?= e($n) ?>" <?= ($u['niveau_etude'] ?? '') === $n ? 'selected' : '' ?>><?= e($n) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <?= erreur_html($erreurs, 'niveau_etude', 'niveau-etude-erreur') ?>
+          </div>
         </div>
         <div class="champ">
           <label for="bio">Présentation <span class="discret">(facultatif)</span></label>
@@ -91,11 +113,27 @@ $bio = (string) ($u['bio'] ?? '');
         <h3>Un bon point de départ</h3>
         <p class="discret" style="margin:0">Choisissez une ou deux compétences que vous savez expliquer calmement. Vous pourrez toujours en ajouter plus tard.</p>
       </section>
+      <section class="panneau" id="badges" aria-labelledby="titre-badges-profil">
+        <h3 id="titre-badges-profil"><?= icone('badge', 18) ?> Mes badges</h3>
+        <?php if (!empty($badges)): ?>
+          <div class="badges-liste">
+            <?php foreach ($badges as $b): ?>
+              <div class="badge-item" title="<?= e($b['description']) ?>">
+                <span aria-hidden="true"><?= icone('badge', 18) ?></span>
+                <div><b><?= e($b['nom']) ?></b><small><?= e($b['description']) ?></small></div>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        <?php else: ?>
+          <p class="discret" style="margin:0">Vos badges apparaîtront ici au fil de votre activité réelle.</p>
+        <?php endif; ?>
+        <a class="lien-discret" href="<?= e(url('/parametres#badges')) ?>">Tous les badges et mon statut <?= icone('fleche', 14) ?></a>
+      </section>
     </aside>
   </div>
 </form>
 
-<div class="panneau" style="max-width:720px;margin-top:18px">
+<div class="panneau" id="securite" style="max-width:720px;margin-top:18px">
   <form method="post" action="<?= e(url('/profil/mot-de-passe')) ?>">
     <?= csrf_champ() ?>
     <h2>Changer de mot de passe</h2>

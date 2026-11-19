@@ -1,13 +1,21 @@
-# Base de données et journaux locaux
+# Base de données, journaux et fichiers téléversés locaux
 /data/skillswap.db
 /data/skillswap.db-*
 /data/PREMIER_ACCES.txt
 /data/logs/*
 !/data/logs/.htaccess
+/data/uploads/*
+!/data/uploads/.htaccess
+
+# Secrets locaux (le modèle .env.example reste versionné)
+/.env
+/.env.*
+!/.env.example
 
 # Archives et fichiers de travail
 /*.zip
 /*.sha256
+/tests/resultats_tests.txt
 /.idea/
 /.vscode/
 *.log

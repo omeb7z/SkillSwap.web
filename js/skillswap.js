@@ -670,3 +670,32 @@
     fermer(false);
   });
 })();
+
+/* Messagerie : dernier message visible, nom du fichier choisi, envoi rapide. */
+(function () {
+  var fil = document.querySelector(".conversation-fil");
+  if (fil) fil.scrollTop = fil.scrollHeight;
+
+  document.querySelectorAll(".fichier-bouton input[type=file]").forEach(function (input) {
+    input.addEventListener("change", function () {
+      var bouton = input.closest(".fichier-bouton");
+      if (!bouton || !input.files || !input.files.length) return;
+      var libelle = bouton.childNodes[bouton.childNodes.length - 1];
+      if (libelle && libelle.nodeType === Node.TEXT_NODE) {
+        libelle.textContent = " " + input.files[0].name;
+      }
+      bouton.setAttribute("title", input.files[0].name);
+    });
+  });
+
+  var formulaire = document.querySelector(".conversation-form");
+  var zone = formulaire ? formulaire.querySelector("textarea") : null;
+  if (formulaire && zone) {
+    zone.addEventListener("keydown", function (evenement) {
+      if (evenement.key === "Enter" && (evenement.ctrlKey || evenement.metaKey)) {
+        evenement.preventDefault();
+        formulaire.requestSubmit();
+      }
+    });
+  }
+})();

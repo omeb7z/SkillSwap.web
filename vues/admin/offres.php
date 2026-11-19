@@ -1,4 +1,5 @@
-<div class="entete"><div><h1>Modération des offres</h1><p>Masquer une offre l'ôte du catalogue et annule ses demandes en attente ; ses séances déjà acceptées continuent normalement.</p></div></div>
+<div class="entete"><div><h1>Modération des publications</h1><p>Masquer une offre ou une demande l'ôte du catalogue et annule ses demandes en attente ; ses séances déjà acceptées continuent normalement.</p></div>
+  <a class="bouton second" href="<?= e(url('/admin/signalements')) ?>"><?= icone('signalement', 16) ?> Signalements</a></div>
 <nav class="filtres" aria-label="Filtrer les offres">
   <?php foreach (['publiees' => 'Publiées', 'masquees' => 'Masquées', 'toutes' => 'Toutes'] as $k => $lib): ?>
     <a class="bouton <?= $filtre === $k ? '' : 'second' ?>" href="?filtre=<?= $k ?>"<?= $filtre === $k ? ' aria-current="page"' : '' ?>><?= $lib ?></a><?php endforeach; ?>
@@ -10,7 +11,9 @@
     <tbody>
     <?php foreach ($offres as $o): ?>
       <tr>
-        <td><a href="<?= e(url('/offres/' . $o['id'])) ?>"><b><?= e($o['titre']) ?></b></a><br><small><?= e($o['categorie'] ?: '—') ?> · <?= e($o['competence'] ?: '—') ?></small></td>
+        <td><a href="<?= e(url('/offres/' . $o['id'])) ?>"><b><?= e($o['titre']) ?></b></a>
+          <?php if (($o['type'] ?? 'PROPOSITION') === 'RECHERCHE'): ?><span class="badge-doux badge-recherche">Demande</span><?php endif; ?>
+          <br><small><?= e($o['categorie'] ?: '—') ?> · <?= e($o['competence'] ?: '—') ?></small></td>
         <td><?= e($o['intervenant']) ?></td>
         <td><?= etat_offre($o) ?><?php if ((int) $o['masquee']): ?><br><small><?= e($o['motif_masquage']) ?></small><?php endif; ?></td>
         <td><?php if ((int) $o['masquee']): ?>

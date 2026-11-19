@@ -70,7 +70,7 @@ $vitrine = is_array($vitrine ?? null) ? $vitrine : [];
         </div>
 
         <span class="bienvenue-jeton bienvenue-jeton-1"><?= icone('sablier', 14) ?><b>1 h</b></span>
-        <span class="bienvenue-jeton bienvenue-jeton-2"><?= icone('check', 13) ?><b>+2 h</b></span>
+        <span class="bienvenue-jeton bienvenue-jeton-2"><?= icone('check', 13) ?><b>+<?= (int) ($creditsBienvenue ?? 0) ?> h</b></span>
 
         <div class="bienvenue-orbite bienvenue-orbite-1">
           <span class="bienvenue-orbite-pastille pastille-python">Py</span>
@@ -174,8 +174,8 @@ $vitrine = is_array($vitrine ?? null) ? $vitrine : [];
       <span class="accueil-bonus-icone" aria-hidden="true"><?= icone('etincelle', 24) ?></span>
       <div class="accueil-bonus-texte">
         <p class="accueil-bonus-surtitre">Votre premier échange</p>
-        <h3 id="titre-bonus">Chaque nouveau compte reçoit <?= jeton(2) ?> de bienvenue.</h3>
-        <p>De quoi réserver votre première heure sans attendre d’avoir donné la vôtre.</p>
+        <h3 id="titre-bonus">Chaque nouveau compte vérifié reçoit <?= jeton((int) ($creditsBienvenue ?? 0)) ?> de bienvenue.</h3>
+        <p>De quoi réserver votre première heure sans attendre d’avoir donné la vôtre. Le bonus est attribué après vérification du statut étudiant.</p>
       </div>
       <a class="bouton bienvenue-entrer" href="<?= e(url('/inscription')) ?>">Créer mon compte <?= icone('fleche', 17) ?></a>
     </aside>
@@ -214,24 +214,24 @@ $vitrine = is_array($vitrine ?? null) ? $vitrine : [];
       <div class="accueil-pratique-principal">
         <p class="accueil-suite-surtitre"><?= icone('etincelle', 15) ?> Un échange en pratique</p>
         <h3 id="titre-exemple">Le temps donné devient le temps appris.</h3>
-        <p class="accueil-pratique-intro">Sara partage son Python. Amine réserve. Sara utilise ensuite son heure pour apprendre l’anglais avec Inès.</p>
-        <div class="accueil-parcours" aria-label="Exemple d’échange entre étudiants">
+        <p class="accueil-pratique-intro">Un étudiant publie une compétence. Un camarade réserve un créneau. L’heure transmise devient ensuite une heure à dépenser pour apprendre autre chose.</p>
+        <div class="accueil-parcours" aria-label="Le parcours d’une heure échangée">
           <div class="accueil-parcours-ligne">
             <span class="accueil-parcours-num" aria-hidden="true">01</span>
-            <span class="avatar" aria-hidden="true">SA</span>
-            <div><b>Sara publie</b><p>1 h de Python</p></div>
+            <span class="avatar avatar-icone" aria-hidden="true"><?= icone('offre', 18) ?></span>
+            <div><b>Une compétence est publiée</b><p>Avec un créneau et une durée</p></div>
             <?= jeton(1) ?>
           </div>
           <div class="accueil-parcours-ligne">
             <span class="accueil-parcours-num" aria-hidden="true">02</span>
-            <span class="avatar" aria-hidden="true">AM</span>
-            <div><b>Amine réserve</b><p>1 h bloquée sur son créneau</p></div>
+            <span class="avatar avatar-icone" aria-hidden="true"><?= icone('demandes', 18) ?></span>
+            <div><b>Un étudiant réserve</b><p>1 h bloquée sur son créneau</p></div>
             <span class="badge-doux">Réservé</span>
           </div>
           <div class="accueil-parcours-ligne">
             <span class="accueil-parcours-num" aria-hidden="true">03</span>
-            <span class="avatar" aria-hidden="true">IN</span>
-            <div><b>Sara apprend</b><p>1 h d’anglais avec Inès</p></div>
+            <span class="avatar avatar-icone" aria-hidden="true"><?= icone('etincelle', 18) ?></span>
+            <div><b>L’heure vous revient</b><p>À dépenser sur une autre compétence</p></div>
             <?= jeton(1) ?>
           </div>
         </div>
@@ -240,7 +240,7 @@ $vitrine = is_array($vitrine ?? null) ? $vitrine : [];
       <aside class="accueil-carte" aria-labelledby="titre-rejoindre">
         <p class="accueil-carte-kicker">Prêt à tester ?</p>
         <h3 id="titre-rejoindre">Votre première heure vous attend.</h3>
-        <p>Créez votre compte en quelques instants. Recevez 2 h de bienvenue et choisissez votre premier échange.</p>
+        <p>Créez votre compte en quelques instants. Après vérification, recevez <?= (int) ($creditsBienvenue ?? 0) ?> h de bienvenue et choisissez votre premier échange.</p>
         <a class="bouton large" href="<?= e(url('/inscription')) ?>">Rejoindre la banque du temps <?= icone('fleche', 18) ?></a>
 
         <?php if ($vitrine): ?>

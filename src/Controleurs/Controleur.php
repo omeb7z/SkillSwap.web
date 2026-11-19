@@ -79,4 +79,10 @@ abstract class Controleur
     protected function svcLitiges(): ServiceLitiges { return new ServiceLitiges($this->db); }
     protected function svcEvaluations(): ServiceEvaluations { return new ServiceEvaluations($this->db); }
     protected function svcAdmin(): ServiceAdmin { return new ServiceAdmin($this->db); }
+    protected function svcFavoris(): ServiceFavoris { return new ServiceFavoris($this->db); }
+    protected function svcMessagerie(): ServiceMessagerie { return new ServiceMessagerie($this->db); }
+    protected function svcSignalements(): ServiceSignalements { return new ServiceSignalements($this->db); }
+    protected function svcNotifications(): ServiceNotifications { return new ServiceNotifications($this->db); }
+    protected function svcBadges(): ServiceBadges { return new ServiceBadges($this->db); }
+    protected function svcMatching(): ServiceMatching { return new ServiceMatching($this->db); }
 }

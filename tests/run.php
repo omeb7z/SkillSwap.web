@@ -13,6 +13,9 @@ if (PHP_SAPI !== 'cli') {
  * Couvre : les règles RG01 à RG19, les variantes des diagrammes de séquence,
  * la concurrence (processus parallèles) et la sécurité HTTP (CSRF, droits, RG19).
  */
+// Les comptes de test utilisent @test.ma : ce domaine est institutionnel pour
+// que le parcours de vérification automatique soit exercé sans données factices.
+putenv('SKILLSWAP_INSTITUTIONAL_DOMAINS=test.ma');
 require __DIR__ . '/../src/bootstrap.php';
 
 const MDP = 'Secret123';
@@ -74,11 +77,22 @@ final class Env
                      'eval' => ServiceEvaluations::class, 'adm' => ServiceAdmin::class] as $p => $c) {
             $this->$p = new $c($this->db);
         }
-        $this->cat->creerCategorie('Programmation', '', '#2a6fdb');
-        $this->cat->creerCategorie('Langues', '', '#d1495b');
-        $this->cat->ajouterCompetence(1, 'Python');
-        $this->cat->ajouterCompetence(1, 'Java');
-        $this->cat->ajouterCompetence(2, 'Anglais');
+        // Le schéma v4 crée un catalogue de départ réaliste. Les tests
+        // utilisent ces catégories et ajoutent seulement les compétences
+        // manquantes, sans dupliquer les données.
+        $programmation = (int) $this->db->valeur("SELECT id FROM categorie WHERE nom = 'Programmation'");
+        $langues = (int) $this->db->valeur("SELECT id FROM categorie WHERE nom = 'Langues'");
+        if ($programmation === 0) {
+            $this->cat->creerCategorie('Programmation', '', '#2a6fdb');
+            $programmation = (int) $this->db->valeur("SELECT id FROM categorie WHERE nom = 'Programmation'");
+        }
+        if ($langues === 0) {
+            $this->cat->creerCategorie('Langues', '', '#d1495b');
+            $langues = (int) $this->db->valeur("SELECT id FROM categorie WHERE nom = 'Langues'");
+        }
+        $this->db->executer('INSERT OR IGNORE INTO competence(nom, categorie_id) VALUES (?,?)', ['Python', $programmation]);
+        $this->db->executer('INSERT OR IGNORE INTO competence(nom, categorie_id) VALUES (?,?)', ['Java', $programmation]);
+        $this->db->executer('INSERT OR IGNORE INTO competence(nom, categorie_id) VALUES (?,?)', ['Anglais', $langues]);
         foreach (['Sara', 'Amine', 'Ines', 'Karim'] as $n) {
             $this->u[$n] = $this->comptes->inscrire($n, $n, strtolower($n) . '@test.ma', MDP, MDP, 'DUT GI');
         }
@@ -505,7 +519,7 @@ test('migration_fraiche_idempotente_et_admin_aleatoire', function (Env $e) {
         egal(Migrateur::VERSION, Migrateur::version($db), 'version après création');
         egal(1, (int) $db->valeur("SELECT COUNT(*) FROM utilisateur WHERE role = 'ADMIN'"), 'administrateur initial');
         egal(1, (int) $db->valeur("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'tentative_connexion'"), 'table v2');
-        egal(7, (int) $db->valeur("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'trg_%'"), 'gardiens v3');
+        egal(12, (int) $db->valeur("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'trg_%'"), 'gardiens v4');
         $hash = (string) $db->valeur("SELECT mot_de_passe_hash FROM utilisateur WHERE role = 'ADMIN'");
         verifier(!password_verify('Admin2026!', $hash), 'mot de passe administrateur par défaut encore accepté');
         Migrateur::migrer($db, false);
@@ -591,11 +605,11 @@ test('migration_v3_ajoute_les_gardiens_sans_perte', function (Env $e) {
         $db->executer('INSERT INTO portefeuille(etudiant_id) VALUES ((SELECT id FROM utilisateur WHERE email = ?))', ['conserve@test.ma']);
 
         Migrateur::migrer($db, false);
-        egal(3, Migrateur::version($db), 'version après migration v3');
-        egal(7, (int) $db->valeur("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'trg_%'"), 'gardiens v3');
+        egal(4, Migrateur::version($db), 'version après migration v4');
+        egal(12, (int) $db->valeur("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'trg_%'"), 'gardiens v4');
         egal(1, (int) $db->valeur("SELECT COUNT(*) FROM utilisateur WHERE email = 'conserve@test.ma'"), 'donnée perdue');
         Migrateur::migrer($db, false);
-        egal(7, (int) $db->valeur("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'trg_%'"), 'seconde migration non idempotente');
+        egal(12, (int) $db->valeur("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'trg_%'"), 'seconde migration non idempotente');
         unset($db);
     } finally {
         supprimerBase($chemin);
@@ -665,6 +679,8 @@ test('redirections_internes_sures', function (Env $e) {
     egal('/', chemin_interne('/chemin%00injecte'), 'octet nul');
     egal('/profil', chemin_interne(' /profil '), 'espaces');
     egal('/catalogue?q=python', chemin_interne('/catalogue?q=python'), 'requête conservée');
+    egal('/parametres#avatar', chemin_interne('/parametres#avatar'), 'ancre conservée');
+    egal('/', chemin_interne("/parametres\n#avatar"), 'saut de ligne dans une ancre');
     egal('/defaut', chemin_interne('', '/defaut'), 'valeur par défaut');
     egal('/defaut', chemin_interne('relatif', '/defaut'), 'chemin relatif');
 });
@@ -840,7 +856,7 @@ test('phase4_pwa_offline_et_page_bienvenue', function (Env $e) {
     verifier(!str_contains($bienvenue, ' hidden'), 'la page d’accueil est encore masquée par défaut');
     verifier(str_contains($bienvenue, 'Un échange, simplement'), 'bloc de présentation de l’échange absent');
     verifier(str_contains($bienvenue, 'Proposez') && str_contains($bienvenue, 'Échangez') && str_contains($bienvenue, 'Progressez'), 'étapes de la page d’accueil absentes');
-    verifier(str_contains($bienvenue, 'de bienvenue.') && str_contains($bienvenue, 'jeton(2)'), 'mention des deux heures de bienvenue absente');
+    verifier(str_contains($bienvenue, 'de bienvenue.') && str_contains($bienvenue, 'creditsBienvenue'), 'mention des heures de bienvenue dynamiques absente');
     verifier(str_contains($bienvenue, 'accueil-statistiques') && str_contains($bienvenue, 'credits_transferes'), 'statistiques dynamiques absentes');
     verifier(str_contains($bienvenue, 'class="accueil-principes"') && str_contains($bienvenue, 'class="accueil-parcours"') && str_contains($bienvenue, 'class="accueil-chiffres"'), 'nouvelle hiérarchie de la page d’accueil absente');
     verifier(!is_file($racine . '/vues/auth/accueil.php'), 'ancienne page d’accueil encore présente');
@@ -943,6 +959,51 @@ function http(string $methode, string $url, array $donnees = [], ?string &$cooki
         }
     }
     return [$code, (string) $corps, $lieu, $entetes];
+}
+
+/** Envoi multipart minimal pour exercer les téléversements réels. */
+function httpMultipart(string $url, array $champs, array $fichiers, ?string &$cookie = null): array
+{
+    $frontiere = '----SkillSwapTest' . bin2hex(random_bytes(8));
+    $corps = '';
+    foreach ($champs as $nom => $valeur) {
+        $corps .= "--$frontiere\r\nContent-Disposition: form-data; name=\"$nom\"\r\n\r\n"
+            . (string) $valeur . "\r\n";
+    }
+    foreach ($fichiers as $fichier) {
+        $corps .= "--$frontiere\r\nContent-Disposition: form-data; name=\"{$fichier['name']}\"; filename=\"{$fichier['filename']}\"\r\n"
+            . "Content-Type: {$fichier['type']}\r\n\r\n" . $fichier['content'] . "\r\n";
+    }
+    $corps .= "--$frontiere--\r\n";
+    $entetesRequete = 'Content-Type: multipart/form-data; boundary=' . $frontiere . "\r\n"
+        . 'Content-Length: ' . strlen($corps) . "\r\n";
+    if ($cookie !== null && $cookie !== '') {
+        $entetesRequete .= "Cookie: $cookie\r\n";
+    }
+    $ctx = stream_context_create(['http' => [
+        'method' => 'POST',
+        'ignore_errors' => true,
+        'follow_location' => 0,
+        'timeout' => 15,
+        'header' => $entetesRequete,
+        'content' => $corps,
+    ]]);
+    $reponse = @file_get_contents($url, false, $ctx);
+    $entetes = $http_response_header ?? [];
+    $code = 0;
+    if (isset($entetes[0]) && preg_match('#^HTTP/\S+\s+(\d{3})#i', $entetes[0], $m)) {
+        $code = (int) $m[1];
+    }
+    $lieu = '';
+    foreach ($entetes as $h) {
+        if (preg_match('/^Set-Cookie:\s*(skillswap=[^;]*)/i', $h, $m)) {
+            $cookie = in_array($m[1], ['skillswap=', 'skillswap=deleted'], true) ? null : $m[1];
+        }
+        if (preg_match('/^Location:\s*(.+)$/i', $h, $m)) {
+            $lieu = trim($m[1]);
+        }
+    }
+    return [$code, (string) $reponse, $lieu, $entetes];
 }
 
 function jetonCsrf(string $html): string
@@ -1245,6 +1306,370 @@ test('http_changement_mot_de_passe_admin', function (Env $e) {
         $jeton = connecterHttp($B, 'admin@skillswap.ma', 'Nouveau123', $anonyme);
         verifier($jeton !== '', 'connexion avec le nouveau mot de passe');
     } finally {
+        arreterServeur($serveur);
+    }
+});
+
+/* ------------------------------------------------------------------ v4 : vérification et badges */
+test('v4_verification_manuelle_bonus_et_badges', function (Env $e) {
+    $credits = max(0, (int) App::config()['welcome_credits']);
+    $uid = $e->comptes->inscrire('Verif', 'Manuelle', 'manuelle@exemple.ma', MDP, MDP, 'DUT GI');
+    $u = $e->comptes->utilisateur($uid);
+    verifier($u !== null && (int) $u['verifie'] === 0, 'compte hors domaine institutionnel vérifié à tort');
+    egal([0, 0], [(int) $e->comptes->portefeuille($uid)['disponible'],
+        (int) $e->comptes->portefeuille($uid)['bloque']], 'portefeuille initial');
+    egal(0, (int) $e->db->valeur('SELECT COUNT(*) FROM mouvement WHERE etudiant_id = ?', [$uid]), 'mouvement initial');
+
+    $demande = $e->comptes->demanderVerification($uid, 'CARTE_ETUDIANT', 'Merci de vérifier ma carte.',
+        'preuves/preuve-test.pdf', 'carte.pdf', 'application/pdf');
+    verifier($e->comptes->verificationEnAttente($uid) !== null, 'demande non en attente');
+    echoue(fn() => $e->comptes->demanderVerification($uid, 'CARTE_ETUDIANT', null,
+        'preuves/preuve-test-2.pdf', 'carte.pdf', 'application/pdf'), 'déjà en attente');
+    egal($uid, (int) $e->db->valeur('SELECT etudiant_id FROM verification_demande WHERE id = ?', [$demande]), 'propriétaire de la demande');
+
+    $e->comptes->deciderVerification($e->admin, $demande, 'VERIFIEE', null);
+    $u = $e->comptes->utilisateur($uid);
+    egal(1, (int) $u['verifie'], 'statut vérifié');
+    verifier($u['verifie_le'] !== null, 'date de vérification absente');
+    egal([$credits, 0], [(int) $e->comptes->portefeuille($uid)['disponible'],
+        (int) $e->comptes->portefeuille($uid)['bloque']], 'bonus de bienvenue');
+    egal($credits > 0 ? 1 : 0, (int) $e->db->valeur(
+        "SELECT COUNT(*) FROM mouvement WHERE etudiant_id = ? AND type = 'BIENVENUE'", [$uid]), 'mouvement de bienvenue');
+    verifier($e->comptes->verificationEnAttente($uid) === null, 'demande encore en attente après décision');
+    verifier(in_array('VERIFIE', array_column($e->comptes->badgesDe($uid), 'code'), true), 'badge vérifié absent');
+    echoue(fn() => $e->comptes->deciderVerification($e->admin, $demande, 'VERIFIEE', null), 'déjà été traitée');
+
+    $rejet = $e->comptes->inscrire('Rejet', 'Test', 'rejet@exemple.ma', MDP, MDP, 'DUT GI');
+    $demandeRejet = $e->comptes->demanderVerification($rejet, 'AUTRE', null,
+        'preuves/rejet.pdf', 'rejet.pdf', 'application/pdf');
+    echoue(fn() => $e->comptes->deciderVerification($e->admin, $demandeRejet, 'REJETEE', ''), 'Motif');
+    $e->comptes->deciderVerification($e->admin, $demandeRejet, 'REJETEE', 'Justificatif illisible.');
+    egal(0, (int) $e->comptes->utilisateur($rejet)['verifie'], 'compte rejeté vérifié');
+    egal(0, (int) $e->db->valeur('SELECT COUNT(*) FROM mouvement WHERE etudiant_id = ?', [$rejet]), 'bonus versé malgré le rejet');
+    verifier($e->comptes->verificationEnAttente($rejet) === null, 'demande rejetée encore en attente');
+    $nouvelle = $e->comptes->demanderVerification($rejet, 'CARTE_ETUDIANT', null,
+        'preuves/rejet-2.jpg', 'carte.jpg', 'image/jpeg');
+    verifier($nouvelle > $demandeRejet, 'nouvelle demande après rejet impossible');
+
+    // L'administration traite les demandes les plus anciennes en premier.
+    $e->db->executer("UPDATE verification_demande SET cree_le = '2026-11-01 08:00' WHERE id = ?", [$nouvelle]);
+    $e->db->executer("UPDATE verification_demande SET cree_le = '2026-11-02 08:00' WHERE id = ?", [$demande]);
+    $ordre = array_map(fn($d) => (int) $d['id'], $e->adm->verifications('TOUTES'));
+    verifier(array_search($nouvelle, $ordre, true) < array_search($demande, $ordre, true), 'ordre des vérifications non chronologique');
+});
+
+/* ------------------------------------------------------------------ v4 : livret de mouvements */
+test('v4_livret_inviolable_et_coherence', function (Env $e) {
+    $mouvementId = (int) $e->db->valeur('SELECT id FROM mouvement WHERE etudiant_id = ? ORDER BY id LIMIT 1',
+        [$e->u['Sara']]);
+    verifier($mouvementId > 0, 'mouvement initial absent');
+    $p = $e->comptes->portefeuille($e->u['Sara']);
+    $somme = $e->db->un('SELECT COALESCE(SUM(effet_disponible),0) AS d, COALESCE(SUM(effet_bloque),0) AS b
+        FROM mouvement WHERE etudiant_id = ?', [$e->u['Sara']]);
+    egal((int) $p['disponible'], (int) $somme['d'], 'solde disponible dérivé');
+    egal((int) $p['bloque'], (int) $somme['b'], 'solde bloqué dérivé');
+
+    echoue(fn() => $e->db->executer("UPDATE mouvement SET libelle = 'altéré' WHERE id = ?", [$mouvementId]),
+        'définitif', PDOException::class);
+    echoue(fn() => $e->db->executer('DELETE FROM mouvement WHERE id = ?', [$mouvementId]),
+        'supprimé', PDOException::class);
+    echoue(fn() => $e->db->executer('UPDATE portefeuille SET disponible = disponible + 1 WHERE etudiant_id = ?',
+        [$e->u['Sara']]), 'cohérent', PDOException::class);
+    echoue(fn() => $e->db->executer("INSERT INTO mouvement(etudiant_id, type, quantite, effet_disponible, effet_bloque, libelle, cree_le)
+        VALUES (?, 'TRANSFERT_SORTANT', 99, -99, 0, 'Test', ?)", [$e->u['Sara'], Horloge::maintenantTxt($e->db)]),
+        'insuffisant', PDOException::class);
+    egal([], $e->adm->verifierCoherence(), 'incohérence après tentatives');
+    egal(1, (int) $e->db->valeur('SELECT COUNT(*) FROM mouvement WHERE id = ? AND libelle = ?',
+        [$mouvementId, 'Crédits de bienvenue']), 'libellé du mouvement altéré');
+});
+
+/* ------------------------------------------------------------------ v4 : messagerie et pièces jointes */
+test('v4_messagerie_blocage_autorisations_et_pieces', function (Env $e) {
+    $msg = new ServiceMessagerie($e->db);
+    echoue(fn() => $msg->contacter($e->u['Amine'], $e->u['Ines'], '   '), 'obligatoire');
+    echoue(fn() => $msg->contacter($e->u['Amine'], $e->u['Amine'], 'Bonjour'), 'vous envoyer');
+    $conv = $msg->contacter($e->u['Amine'], $e->u['Ines'], 'Bonjour Ines, on révise Python ?');
+    verifier($conv > 0, 'conversation non créée');
+    egal(1, $msg->nonLus($e->u['Ines']), 'message non lu');
+    verifier($msg->ouvrir($conv, $e->u['Ines'])['id'] === $conv, 'ouverture impossible');
+    egal(0, $msg->nonLus($e->u['Ines']), 'message toujours non lu');
+    verifier(count($msg->messages($conv, $e->u['Ines'])) === 1, 'message absent');
+    echoue(fn() => $msg->ouvrir($conv, $e->u['Karim']), '', AccesRefuse::class);
+    echoue(fn() => $msg->envoyer($e->u['Karim'], $conv, 'Intrusion'), '', AccesRefuse::class);
+
+    $msg->envoyer($e->u['Ines'], $conv, 'Oui, avec plaisir.', ['chemin' => 'messages/test.pdf',
+        'nom_original' => 'programme.pdf', 'type_mime' => 'application/pdf', 'taille' => 42]);
+    egal(1, $msg->nonLus($e->u['Amine']), 'réponse non lue');
+    $pieceId = (int) $e->db->valeur('SELECT id FROM message_piece_jointe WHERE message_id = (SELECT MAX(id) FROM message WHERE conversation_id = ?)', [$conv]);
+    verifier($pieceId > 0, 'pièce jointe absente');
+    verifier($msg->piece($pieceId, $e->u['Amine']) !== null, 'pièce refusée au participant');
+    verifier($msg->piece($pieceId, $e->u['Karim']) === null, 'pièce visible du tiers');
+
+    egal(true, $msg->basculerBlocage($e->u['Amine'], $e->u['Ines']), 'blocage non créé');
+    $etat = $msg->blocage($e->u['Amine'], $e->u['Ines']);
+    egal([true, false], [$etat['par_moi'], $etat['par_autre']], 'sens du blocage');
+    echoue(fn() => $msg->contacter($e->u['Ines'], $e->u['Amine'], 'Toujours là ?'), 'bloquée');
+    egal(true, $msg->basculerBlocage($e->u['Ines'], $e->u['Amine']), 'blocage inverse non créé');
+    $etat = $msg->blocage($e->u['Ines'], $e->u['Amine']);
+    egal([true, true], [$etat['par_moi'], $etat['par_autre']], 'double blocage');
+    $msg->debloquer($e->u['Ines'], $e->u['Amine']);
+    $etat = $msg->blocage($e->u['Ines'], $e->u['Amine']);
+    egal([false, true], [$etat['par_moi'], $etat['par_autre']], 'déblocage inverse a supprimé le blocage de l’autre');
+    verifier($msg->estBloque($e->u['Amine'], $e->u['Ines']), 'blocage restant ignoré');
+    echoue(fn() => $msg->debloquer($e->u['Ines'], $e->u['Ines']), 'vous débloquer');
+    $msg->debloquer($e->u['Amine'], $e->u['Ines']);
+    verifier($msg->contacter($e->u['Ines'], $e->u['Amine'], 'Conversation reprise.') > 0, 'contact impossible après déblocage');
+
+    $e->adm->basculerCompte($e->admin, $e->u['Karim']);
+    echoue(fn() => $msg->contacter($e->u['Amine'], $e->u['Karim'], 'Bonjour'), 'introuvable');
+    $e->adm->basculerCompte($e->admin, $e->u['Karim']);
+});
+
+/* ------------------------------------------------------------------ v4 : favoris, matching, badges et statistiques */
+test('v4_favoris_matching_badges_et_statistiques', function (Env $e) {
+    $python = (int) $e->db->valeur("SELECT id FROM competence WHERE nom = 'Python'");
+    $java = (int) $e->db->valeur("SELECT id FROM competence WHERE nom = 'Java'");
+    verifier($python > 0 && $java > 0, 'compétences de test absentes');
+    [$oid] = $e->offre('Sara', [$e->h(2)], 1, $python);
+    $fav = new ServiceFavoris($e->db);
+    egal(true, $fav->basculerOffre($e->u['Amine'], $oid), 'favori non ajouté');
+    verifier(isset($fav->idsOffres($e->u['Amine'])[$oid]), 'favori absent de la liste');
+    $offres = $fav->offres($e->u['Amine']);
+    egal(1, count($offres), 'offre favorite absente');
+    // Un favori obsolète (offre archivée) disparaît de la lecture.
+    $e->offres->archiverOffre($e->u['Sara'], $oid);
+    egal(0, count($fav->offres($e->u['Amine'])), 'offre archivée encore listée');
+    echoue(fn() => $fav->basculerOffre($e->u['Amine'], $oid), 'pas disponible');
+
+    egal(true, $fav->basculerProfil($e->u['Amine'], $e->u['Sara']), 'profil non suivi');
+    verifier(in_array($e->u['Sara'], array_map(fn($p) => (int) $p['id'], $fav->profils($e->u['Amine'])), true), 'profil favori absent');
+    echoue(fn() => $fav->basculerProfil($e->u['Amine'], $e->u['Amine']), 'vous ajouter');
+
+    $e->comptes->modifierProfil($e->u['Sara'], 'Sara', 'Sara', 'DUT GI',
+        'J’aime expliquer les bases de Python avec des exemples concrets.', [$python], []);
+    $e->comptes->modifierProfil($e->u['Amine'], 'Amine', 'Amine', 'DUT GI',
+        'Je veux consolider mes bases et aider en Java.', [$java], [$python]);
+    $matching = new ServiceMatching($e->db);
+    $ids = array_map(fn($p) => (int) $p['id'], $matching->peuventMaider($e->u['Amine'], 20));
+    verifier(in_array($e->u['Sara'], $ids, true), 'profil compatible absent');
+    verifier($matching->peuventMaider($e->u['Amine'], 20)[0]['raison'] !== '', 'raison de matching absente');
+    $codes = array_column($e->comptes->badgesDe($e->u['Amine']), 'code');
+    verifier(in_array('PREMIER_PAS', $codes, true), 'badge de profil complet absent');
+    verifier(in_array('VERIFIE', $codes, true), 'badge vérifié absent');
+
+    [$oid2] = $e->offre('Sara', [$e->h(4)], 1, $python);
+    $stats = $e->adm->statistiquesPubliques();
+    egal((int) $e->db->valeur("SELECT COUNT(*) FROM offre WHERE etat = 'PUBLIEE' AND masquee = 0 AND type = 'PROPOSITION'"),
+        (int) $stats['offres_publiees'], 'statistique publique des offres');
+    egal((int) $e->db->valeur("SELECT COUNT(*) FROM utilisateur WHERE actif = 1 AND role = 'ETUDIANT'"),
+        (int) $stats['comptes_actifs'], 'statistique publique des comptes');
+    verifier($stats['categories_actives'] > 0, 'catégories actives non comptées');
+
+    // Les fichiers restent hors de la racine web et les chemins relatifs sont refusés.
+    egal(null, Televersement::absolu('../config.php'), 'traversée de chemin acceptée');
+    egal(null, Televersement::absolu('..\\config.php'), 'antislash accepté');
+});
+
+/* ------------------------------------------------------------------ v4 : signalements */
+test('v4_signalements_cibles_et_traitement', function (Env $e) {
+    $msg = new ServiceMessagerie($e->db);
+    $conv = $msg->contacter($e->u['Amine'], $e->u['Ines'], 'Message à signaler.');
+    $mid = (int) $e->db->valeur('SELECT MAX(id) FROM message WHERE conversation_id = ?', [$conv]);
+    $sig = new ServiceSignalements($e->db);
+    echoue(fn() => $sig->signaler($e->u['Karim'], 'MESSAGE', $mid, 'HARCELEMENT', 'Message intrusif.'), 'introuvable');
+    echoue(fn() => $sig->signaler($e->u['Ines'], 'MESSAGE', $mid, 'INCONNU', 'Message intrusif.'), 'motif');
+    $id = $sig->signaler($e->u['Ines'], 'MESSAGE', $mid, 'HARCELEMENT', 'Message intrusif et répété.');
+    echoue(fn() => $sig->signaler($e->u['Ines'], 'MESSAGE', $mid, 'HARCELEMENT', 'Toujours le même message.'), 'déjà signalé');
+    $nouveaux = $sig->tous('NOUVEAU');
+    verifier(in_array($id, array_map(fn($s) => (int) $s['id'], $nouveaux), true), 'signalement absent de la file');
+    echoue(fn() => $sig->traiter($e->admin, $id, 'AUTRE', 'Décision invalide.'), 'Décision invalide');
+    $sig->traiter($e->admin, $id, 'TRAITE', 'Contenu examiné et rappel envoyé.');
+    $s = $e->db->un('SELECT * FROM signalement WHERE id = ?', [$id]);
+    egal('TRAITE', $s['etat'], 'état après traitement');
+    verifier($s['traite_le'] !== null && (int) $s['admin_id'] === $e->admin, 'traçabilité du traitement');
+    echoue(fn() => $sig->traiter($e->admin, $id, 'TRAITE', 'Deuxième décision.'), 'déjà été traité');
+    verifier((int) $e->db->valeur("SELECT COUNT(*) FROM notification WHERE destinataire_id = ? AND type = 'SIGNALEMENT'",
+        [$e->u['Ines']]) >= 1, 'auteur non notifié');
+});
+
+/* ------------------------------------------------------------------ v4 : parcours HTTP complet */
+test('v4_http_nouvelles_pages_televersements_et_droits', function (Env $e) {
+    $python = (int) $e->db->valeur("SELECT id FROM competence WHERE nom = 'Python'");
+    $demande = $e->offres->enregistrerOffre($e->u['Ines'], [
+        'titre' => 'Apprendre les bases de Python', 'type' => 'RECHERCHE', 'competence_id' => $python,
+        'description' => 'Je veux comprendre les boucles et les fonctions avec des exercices simples.',
+        'niveau' => 'DEBUTANT', 'duree' => '1', 'mode' => 'PRESENTIEL',
+    ]);
+    $e->offres->publierOffre($e->u['Ines'], $demande);
+    [$offreSara] = $e->offre('Sara', [$e->h(2)], 1, $python);
+    $preuveUid = $e->comptes->inscrire('Preuve', 'Test', 'preuve@exemple.ma', MDP, MDP, 'DUT GI');
+    $e->db->executer('UPDATE utilisateur SET mot_de_passe_hash = ? WHERE id = ?',
+        [password_hash(MDP, PASSWORD_DEFAULT), $e->admin]);
+    $avatarPath = '';
+    $preuvePath = '';
+    [$serveur, $B] = demarrerServeur($e);
+    try {
+        $jSara = connecterHttp($B, 'sara@test.ma', MDP, $ckSara);
+
+        // Nouvelles pages accessibles et états vides réels.
+        foreach (['/parametres', '/favoris', '/matching', '/messages', '/avis', '/suggestions', '/apprentissage'] as $page) {
+            [$code, $html] = http('GET', $B . $page, [], $ckSara);
+            egal(200, $code, "page $page");
+            verifier(!str_contains($html, 'Erreur interne'), "erreur interne sur $page");
+        }
+        [$code, $html] = http('GET', "$B/apprentissage", [], $ckSara);
+        verifier(str_contains($html, 'Apprendre les bases de Python') && str_contains($html, 'Demandes d’apprentissage'), 'demande d’apprentissage absente');
+        [$code, , $lieu] = http('GET', "$B/apprentissage/nouvelle", [], $ckSara);
+        egal(302, $code, 'nouvelle demande');
+        verifier(str_contains($lieu, '/offres/nouvelle') && str_contains($lieu, 'type=RECHERCHE'), 'redirection de la nouvelle demande');
+
+        // Une demande publiée est visible sur le profil et peut recevoir une proposition.
+        [$code, $html] = http('GET', "$B/profil/{$e->u['Ines']}", [], $ckSara);
+        egal(200, $code, 'profil public');
+        verifier(str_contains($html, 'Demandes d’apprentissage en cours') && str_contains($html, 'Apprendre les bases de Python'), 'demande absente du profil public');
+        verifier(str_contains($html, '/offres/' . $demande . '/proposer'), 'lien de proposition absent');
+        [$code, , $lieu] = http('GET', "$B/offres/$demande/proposer", [], $ckSara);
+        egal(302, $code, 'proposer une séance');
+        egal('/offres/nouvelle?reponse_a=' . $demande, $lieu, 'redirection de proposition');
+        [$code, $html] = http('GET', "$B/offres/nouvelle?reponse_a=$demande", [], $ckSara);
+        egal(200, $code, 'formulaire de proposition');
+        verifier(str_contains($html, 'name="reponse_a" value="' . $demande . '"'), 'demande cible absente du formulaire');
+        egal(404, http('GET', "$B/offres/999999/proposer", [], $ckSara)[0], 'demande inexistante');
+        egal(404, http('GET', "$B/offres/$offreSara/proposer", [], $ckSara)[0], 'proposition traitée comme demande');
+        $jInes = connecterHttp($B, 'ines@test.ma', MDP, $ckInes);
+        egal(404, http('GET', "$B/offres/$demande/proposer", [], $ckInes)[0], 'réponse à sa propre demande');
+
+        // Favoris : le retour vient du formulaire, pas du Referer.
+        [$code, , $lieu] = http('POST', "$B/favoris/offres/$offreSara", [
+            'csrf' => $jSara, 'retour' => '/matching',
+        ], $ckSara);
+        egal(302, $code, 'ajout favori offre');
+        egal('/matching', $lieu, 'retour du favori offre');
+        [$code, $html] = http('GET', "$B/favoris", [], $ckSara);
+        egal(200, $code, 'favoris');
+        verifier(str_contains($html, 'Offre de Sara') && str_contains($html, 'Offres enregistrées'), 'offre favorite absente');
+        [$code, , $lieu] = http('POST', "$B/favoris/offres/$offreSara", [
+            'csrf' => $jSara, 'retour' => '/profil/' . $e->u['Ines'],
+        ], $ckSara);
+        egal(302, $code, 'retrait favori offre');
+        egal('/profil/' . $e->u['Ines'], $lieu, 'retour du retrait favori');
+        http('POST', "$B/favoris/profils/{$e->u['Ines']}", ['csrf' => $jSara, 'retour' => '/profil/' . $e->u['Ines']], $ckSara);
+        egal(1, (int) $e->db->valeur('SELECT COUNT(*) FROM favori_profil WHERE etudiant_id = ? AND profil_id = ?',
+            [$e->u['Sara'], $e->u['Ines']]), 'profil favori absent');
+        [$code, , $lieu] = http('POST', "$B/favoris/profils/{$e->u['Ines']}", [
+            'csrf' => $jSara, 'retour' => '/tableau-de-bord',
+        ], $ckSara);
+        egal('/tableau-de-bord', $lieu, 'retour du retrait profil');
+        egal(0, (int) $e->db->valeur('SELECT COUNT(*) FROM favori_profil WHERE etudiant_id = ? AND profil_id = ?',
+            [$e->u['Sara'], $e->u['Ines']]), 'profil favori non retiré');
+
+        // CSRF et messagerie : démarrer une conversation, puis refuser le tiers.
+        egal(400, http('POST', "$B/parametres/preferences", ['email_notifications' => '1'], $ckSara)[0], 'POST sans CSRF');
+        [$code, $html] = http('GET', "$B/messages/nouveau?destinataire={$e->u['Ines']}", [], $ckSara);
+        egal(200, $code, 'nouveau message');
+        $csrfMessage = jetonCsrf($html);
+        [$code, , $lieu] = http('POST', "$B/messages/nouveau", [
+            'csrf' => $csrfMessage, 'destinataire' => $e->u['Ines'], 'message' => '   ',
+        ], $ckSara);
+        egal(302, $code, 'premier message vide');
+        egal('/messages/nouveau?destinataire=' . $e->u['Ines'], $lieu, 'redirection du message vide');
+        [$code, , $lieu] = http('POST', "$B/messages/nouveau", [
+            'csrf' => $csrfMessage, 'destinataire' => $e->u['Ines'],
+            'message' => 'Bonjour Ines, je cherche à progresser en Python.',
+        ], $ckSara);
+        egal(302, $code, 'démarrage de conversation');
+        verifier((bool) preg_match('#^/messages/(\d+)$#', $lieu, $m), 'redirection de conversation : ' . $lieu);
+        $convId = (int) $m[1];
+        [$code, $html] = http('GET', "$B/messages/$convId", [], $ckSara);
+        egal(200, $code, 'conversation');
+        verifier(str_contains($html, 'Bonjour Ines, je cherche à progresser en Python.'), 'message absent');
+        $jKarim = connecterHttp($B, 'karim@test.ma', MDP, $ckKarim);
+        egal(403, http('GET', "$B/messages/$convId", [], $ckKarim)[0], 'conversation d’un tiers');
+        egal(403, http('POST', "$B/messages/$convId/envoyer", [
+            'csrf' => $jKarim, 'contenu' => 'Intrusion',
+        ], $ckKarim)[0], 'envoi par un tiers');
+
+        // Téléversement d'avatar réel et service contrôlé hors racine web.
+        $png = (string) file_get_contents(dirname(__DIR__) . '/icons/icon-192.png');
+        [$code, , $lieu] = httpMultipart("$B/parametres/avatar", ['csrf' => $jSara], [[
+            'name' => 'avatar', 'filename' => 'avatar.png', 'type' => 'image/png', 'content' => $png,
+        ]], $ckSara);
+        egal(302, $code, 'téléversement avatar');
+        egal('/parametres#avatar', $lieu, 'redirection avatar');
+        $avatarPath = (string) $e->db->valeur('SELECT avatar FROM utilisateur WHERE id = ?', [$e->u['Sara']]);
+        verifier($avatarPath !== '' && Televersement::absolu($avatarPath) !== null, 'avatar non enregistré');
+        [$code, $fichier, , $entetesAvatar] = http('GET', "$B/fichiers/avatar/{$e->u['Sara']}", [], $ckSara);
+        egal(200, $code, 'avatar servi');
+        verifier(str_starts_with($fichier, "\x89PNG"), 'contenu avatar invalide');
+        $typeAvatar = '';
+        foreach ($entetesAvatar as $h) {
+            if (preg_match('/^Content-Type:\s*(.+)$/i', $h, $m)) $typeAvatar = strtolower(trim($m[1]));
+        }
+        verifier(str_contains($typeAvatar, 'image/png'), 'type MIME avatar : ' . $typeAvatar);
+        $anonyme = null;
+        egal(302, http('GET', "$B/fichiers/avatar/{$e->u['Sara']}", [], $anonyme)[0], 'avatar sans connexion');
+
+        [$code] = httpMultipart("$B/parametres/avatar", ['csrf' => $jSara], [[
+            'name' => 'avatar', 'filename' => 'note.txt', 'type' => 'text/plain', 'content' => 'pas une image',
+        ]], $ckSara);
+        egal(302, $code, 'avatar texte refusé');
+        egal($avatarPath, (string) $e->db->valeur('SELECT avatar FROM utilisateur WHERE id = ?', [$e->u['Sara']]),
+            'avatar remplacé par un fichier non image');
+
+        // Justificatif de vérification : propriétaire et admin seulement.
+        $jPreuve = connecterHttp($B, 'preuve@exemple.ma', MDP, $ckPreuve);
+        [$code, , $lieu] = httpMultipart("$B/parametres/verification", [
+            'csrf' => $jPreuve, 'type_preuve' => 'CARTE_ETUDIANT', 'message' => 'Merci de vérifier ma carte.',
+        ], [[
+            'name' => 'preuve', 'filename' => 'justificatif.txt', 'type' => 'text/plain',
+            'content' => 'Justificatif de test pour la vérification.',
+        ]], $ckPreuve);
+        egal(302, $code, 'téléversement justificatif');
+        $verification = $e->db->un('SELECT * FROM verification_demande WHERE etudiant_id = ? ORDER BY id DESC LIMIT 1',
+            [$preuveUid]);
+        verifier($verification !== null, 'demande de vérification absente');
+        $preuvePath = (string) $verification['preuve'];
+        verifier(Televersement::absolu($preuvePath) !== null, 'justificatif non stocké');
+        egal(403, http('GET', "$B/fichiers/preuve/{$verification['id']}", [], $ckSara)[0], 'preuve visible d’un autre étudiant');
+        $jAdmin = connecterHttp($B, 'admin@skillswap.ma', MDP, $ckAdmin);
+        [$code, $contenuPreuve] = http('GET', "$B/fichiers/preuve/{$verification['id']}", [], $ckAdmin);
+        egal(200, $code, 'preuve pour l’administration');
+        verifier(str_contains($contenuPreuve, 'Justificatif de test'), 'contenu de la preuve absent');
+
+        // Pages d'administration et autorisation.
+        foreach (['/admin/verifications', '/admin/signalements', '/admin/portefeuilles'] as $page) {
+            egal(200, http('GET', $B . $page, [], $ckAdmin)[0], "page admin $page");
+        }
+        egal(403, http('GET', "$B/admin/portefeuilles", [], $ckSara)[0], 'portefeuilles réservés à l’admin');
+
+        // Le profil public d'un compte désactivé n'expose plus demandes ni contacts.
+        [$code] = http('POST', "$B/admin/comptes/{$e->u['Ines']}/basculer", ['csrf' => $jAdmin], $ckAdmin);
+        egal(302, $code, 'désactivation du compte');
+        [$code, $html] = http('GET', "$B/profil/{$e->u['Ines']}", [], $ckSara);
+        egal(200, $code, 'profil public désactivé');
+        verifier(str_contains($html, 'Ce compte est désactivé'), 'avertissement de désactivation absent');
+        verifier(!str_contains($html, 'Demandes d’apprentissage en cours'), 'demandes encore affichées pour un compte désactivé');
+        verifier(!str_contains($html, 'Écrire') && !str_contains($html, 'Proposer une séance'), 'actions de contact encore affichées');
+        http('POST', "$B/admin/comptes/{$e->u['Ines']}/basculer", ['csrf' => $jAdmin], $ckAdmin);
+
+        // Inscription hors domaine : message de vérification dynamique, sans « Deux heures » figé.
+        $ckNouveau = null;
+        [, $htmlInscription] = http('GET', "$B/inscription", [], $ckNouveau);
+        [$code, , $lieu] = http('POST', "$B/inscription", [
+            'csrf' => jetonCsrf($htmlInscription), 'prenom' => 'Nouvelle', 'nom' => 'Étudiante',
+            'email' => 'nouvelle@exemple.ma', 'filiere' => 'DUT GI',
+            'mot_de_passe' => MDP, 'confirmation' => MDP,
+        ], $ckNouveau);
+        egal(302, $code, 'inscription hors domaine');
+        egal('/tableau-de-bord', $lieu, 'redirection après inscription');
+        [$code, $html] = http('GET', "$B/tableau-de-bord", [], $ckNouveau);
+        egal(200, $code, 'tableau de bord du nouveau compte');
+        verifier(str_contains($html, 'Faites vérifier votre statut étudiant'), 'message de vérification dynamique absent');
+        verifier(!str_contains($html, 'Deux heures'), 'texte « Deux heures » encore figé');
+        verifier(!str_contains($html, 'débloquer les échanges'), 'promesse trompeuse sur les échanges encore affichée');
+    } finally {
+        if ($avatarPath !== '') Televersement::supprimer($avatarPath);
+        if ($preuvePath !== '') Televersement::supprimer($preuvePath);
         arreterServeur($serveur);
     }
 });

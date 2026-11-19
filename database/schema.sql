@@ -15,6 +15,12 @@ CREATE TABLE utilisateur (
     role              TEXT    NOT NULL CHECK (role IN ('ETUDIANT','ADMIN')),
     filiere           TEXT,
     bio               TEXT,
+    niveau_etude      TEXT,
+    avatar            TEXT,                                            -- nom aléatoire sous data/uploads/avatars
+    verifie           INTEGER NOT NULL DEFAULT 0 CHECK (verifie IN (0,1)),
+    verifie_le        TEXT,
+    derniere_activite TEXT,
+    email_notifications INTEGER NOT NULL DEFAULT 1 CHECK (email_notifications IN (0,1)),
     actif             INTEGER NOT NULL DEFAULT 1 CHECK (actif IN (0,1)),
     cree_le           TEXT    NOT NULL
 );
@@ -53,6 +59,9 @@ CREATE TABLE etudiant_competence (
 CREATE TABLE offre (
     id              INTEGER PRIMARY KEY,
     intervenant_id  INTEGER NOT NULL REFERENCES utilisateur(id),
+    type            TEXT NOT NULL DEFAULT 'PROPOSITION'
+                    CHECK (type IN ('PROPOSITION','RECHERCHE')),
+    reponse_a       INTEGER REFERENCES offre(id),
     titre           TEXT    NOT NULL,
     competence_id   INTEGER REFERENCES competence(id),
     description     TEXT,
@@ -64,7 +73,8 @@ CREATE TABLE offre (
     masquee         INTEGER NOT NULL DEFAULT 0 CHECK (masquee IN (0,1)),
     motif_masquage  TEXT,
     cree_le         TEXT NOT NULL,
-    modifie_le      TEXT NOT NULL
+    modifie_le      TEXT NOT NULL,
+    CHECK (reponse_a IS NULL OR reponse_a <> id)
 );
 
 CREATE TABLE creneau (
@@ -171,9 +181,16 @@ CREATE TABLE evaluation (
 CREATE TABLE notification (
     id              INTEGER PRIMARY KEY,
     destinataire_id INTEGER NOT NULL REFERENCES utilisateur(id),
+    type            TEXT    NOT NULL DEFAULT 'SYSTEME'
+                    CHECK (type IN ('SYSTEME','BIENVENUE','VERIFICATION','RESERVATION','RAPPEL_SEANCE',
+                                    'RAPPEL_CONFIRMATION','MESSAGE','EVALUATION','BADGE','SIGNALEMENT','ADMIN')),
+    reservation_id  INTEGER REFERENCES reservation(id),
     message         TEXT    NOT NULL,
     lien            TEXT,
-    lue             INTEGER NOT NULL DEFAULT 0,
+    lue             INTEGER NOT NULL DEFAULT 0 CHECK (lue IN (0,1)),
+    lue_le          TEXT,
+    email_a_envoyer INTEGER NOT NULL DEFAULT 0 CHECK (email_a_envoyer IN (0,1)),
+    email_envoye_le TEXT,
     cree_le         TEXT    NOT NULL
 );
 
@@ -183,14 +200,136 @@ CREATE TABLE parametre (
     valeur TEXT NOT NULL
 );
 
+-- Vérification du statut étudiant (carte, certificat de scolarité…).
+CREATE TABLE verification_demande (
+    id            INTEGER PRIMARY KEY,
+    etudiant_id   INTEGER NOT NULL REFERENCES utilisateur(id),
+    type_preuve  TEXT    NOT NULL,
+    preuve        TEXT    NOT NULL,              -- nom aléatoire sous data/uploads/preuves
+    nom_original  TEXT,
+    type_mime     TEXT,
+    message       TEXT,
+    etat          TEXT    NOT NULL DEFAULT 'EN_ATTENTE'
+                  CHECK (etat IN ('EN_ATTENTE','VERIFIEE','REJETEE')),
+    admin_id      INTEGER REFERENCES utilisateur(id),
+    motif         TEXT,
+    cree_le       TEXT    NOT NULL,
+    traite_le     TEXT
+);
+CREATE UNIQUE INDEX ux_verification_attente
+    ON verification_demande(etudiant_id) WHERE etat = 'EN_ATTENTE';
+
+-- Favoris : offres à retrouver et profils à suivre.
+CREATE TABLE favori_offre (
+    etudiant_id INTEGER NOT NULL REFERENCES utilisateur(id) ON DELETE CASCADE,
+    offre_id    INTEGER NOT NULL REFERENCES offre(id) ON DELETE CASCADE,
+    cree_le     TEXT NOT NULL,
+    PRIMARY KEY (etudiant_id, offre_id)
+);
+CREATE TABLE favori_profil (
+    etudiant_id  INTEGER NOT NULL REFERENCES utilisateur(id) ON DELETE CASCADE,
+    profil_id    INTEGER NOT NULL REFERENCES utilisateur(id) ON DELETE CASCADE,
+    cree_le      TEXT NOT NULL,
+    PRIMARY KEY (etudiant_id, profil_id),
+    CHECK (etudiant_id <> profil_id)
+);
+
+-- Messagerie directe entre deux étudiants.
+CREATE TABLE conversation (
+    id            INTEGER PRIMARY KEY,
+    utilisateur_a INTEGER NOT NULL REFERENCES utilisateur(id),
+    utilisateur_b INTEGER NOT NULL REFERENCES utilisateur(id),
+    reservation_id INTEGER REFERENCES reservation(id),
+    cree_le       TEXT NOT NULL,
+    modifie_le    TEXT NOT NULL,
+    CHECK (utilisateur_a < utilisateur_b)
+);
+CREATE UNIQUE INDEX ux_conversation_directe ON conversation(utilisateur_a, utilisateur_b);
+
+CREATE TABLE message (
+    id              INTEGER PRIMARY KEY,
+    conversation_id INTEGER NOT NULL REFERENCES conversation(id) ON DELETE CASCADE,
+    auteur_id       INTEGER NOT NULL REFERENCES utilisateur(id),
+    contenu         TEXT    NOT NULL,
+    lu              INTEGER NOT NULL DEFAULT 0 CHECK (lu IN (0,1)),
+    cree_le         TEXT    NOT NULL
+);
+CREATE TABLE message_piece_jointe (
+    id           INTEGER PRIMARY KEY,
+    message_id   INTEGER NOT NULL REFERENCES message(id) ON DELETE CASCADE,
+    chemin       TEXT    NOT NULL,
+    nom_original TEXT    NOT NULL,
+    type_mime    TEXT    NOT NULL,
+    taille       INTEGER NOT NULL CHECK (taille >= 0),
+    cree_le      TEXT    NOT NULL
+);
+
+-- Blocage et signalements de contenu.
+CREATE TABLE blocage (
+    bloqueur_id INTEGER NOT NULL REFERENCES utilisateur(id) ON DELETE CASCADE,
+    bloque_id   INTEGER NOT NULL REFERENCES utilisateur(id) ON DELETE CASCADE,
+    cree_le     TEXT NOT NULL,
+    PRIMARY KEY (bloqueur_id, bloque_id),
+    CHECK (bloqueur_id <> bloque_id)
+);
+
+CREATE TABLE signalement (
+    id          INTEGER PRIMARY KEY,
+    auteur_id   INTEGER NOT NULL REFERENCES utilisateur(id),
+    cible_type  TEXT    NOT NULL CHECK (cible_type IN ('UTILISATEUR','OFFRE','MESSAGE','RESERVATION')),
+    cible_id    INTEGER NOT NULL,
+    motif       TEXT    NOT NULL,
+    description TEXT,
+    etat        TEXT    NOT NULL DEFAULT 'NOUVEAU' CHECK (etat IN ('NOUVEAU','TRAITE','REJETE')),
+    admin_id    INTEGER REFERENCES utilisateur(id),
+    decision    TEXT,
+    cree_le     TEXT    NOT NULL,
+    traite_le   TEXT
+);
+
+-- Badges automatiques, calculés à partir de l'activité réelle.
+CREATE TABLE badge (
+    id          INTEGER PRIMARY KEY,
+    code        TEXT NOT NULL UNIQUE,
+    nom         TEXT NOT NULL,
+    description TEXT NOT NULL,
+    icone       TEXT NOT NULL DEFAULT 'etoile',
+    couleur     TEXT NOT NULL DEFAULT '#4a3fc4'
+);
+CREATE TABLE utilisateur_badge (
+    utilisateur_id INTEGER NOT NULL REFERENCES utilisateur(id) ON DELETE CASCADE,
+    badge_id       INTEGER NOT NULL REFERENCES badge(id) ON DELETE CASCADE,
+    attribue_le    TEXT NOT NULL,
+    PRIMARY KEY (utilisateur_id, badge_id)
+);
+
 CREATE INDEX ix_offre_etat       ON offre(etat, masquee);
+CREATE INDEX ix_offre_type       ON offre(type, etat, competence_id);
+CREATE INDEX ix_offre_reponse    ON offre(reponse_a);
 CREATE INDEX ix_creneau_offre    ON creneau(offre_id, debut);
+CREATE INDEX ix_creneau_debut    ON creneau(debut);
 CREATE INDEX ix_reservation_ben  ON reservation(beneficiaire_id, etat);
 CREATE INDEX ix_reservation_int  ON reservation(intervenant_id, etat);
+CREATE INDEX ix_reservation_date ON reservation(etat, cloturee_le);
 CREATE INDEX ix_mouvement_etu    ON mouvement(etudiant_id, cree_le);
+CREATE INDEX ix_mouvement_res    ON mouvement(reservation_id, type);
 CREATE INDEX ix_notification     ON notification(destinataire_id, lue);
+CREATE INDEX ix_notification_type ON notification(destinataire_id, type, cree_le);
+CREATE UNIQUE INDEX ux_notification_rappel
+    ON notification(destinataire_id, reservation_id, type)
+    WHERE type IN ('RAPPEL_SEANCE','RAPPEL_CONFIRMATION');
 CREATE INDEX ix_litige_etat      ON litige(etat, ouvert_le);
 CREATE INDEX ix_element_litige   ON element_litige(litige_id, cree_le);
+CREATE INDEX ix_message_conv     ON message(conversation_id, cree_le);
+CREATE INDEX ix_message_non_lu   ON message(conversation_id, lu, auteur_id);
+CREATE INDEX ix_pj_message       ON message_piece_jointe(message_id);
+CREATE INDEX ix_conversation_a   ON conversation(utilisateur_a, modifie_le);
+CREATE INDEX ix_conversation_b   ON conversation(utilisateur_b, modifie_le);
+CREATE INDEX ix_signalement_etat ON signalement(etat, cree_le);
+CREATE INDEX ix_verification_etu ON verification_demande(etudiant_id, cree_le);
+CREATE INDEX ix_favori_offre_etu ON favori_offre(etudiant_id, cree_le);
+CREATE INDEX ix_favori_profil_etu ON favori_profil(etudiant_id, cree_le);
+CREATE INDEX ix_blocage_bloque   ON blocage(bloque_id);
 
 -- =====================================================================
 --  Garde-fous de la machine d'état des litiges (RG13, RG14, RG19)
@@ -265,4 +404,60 @@ FOR EACH ROW
 WHEN OLD.etat IN ('REALISEE', 'ANNULEE') AND NEW.etat <> OLD.etat
 BEGIN
     SELECT RAISE(ABORT, 'Une réservation clôturée est définitive.');
+END;
+
+-- =====================================================================
+--  Portefeuille adossé au livret de mouvements (RG16)
+--  Le solde affiché est un cache : il ne peut être modifié que par
+--  l'insertion d'un mouvement, et seulement si le solde reste positif.
+-- =====================================================================
+
+DROP TRIGGER IF EXISTS trg_mouvement_avant_insertion;
+DROP TRIGGER IF EXISTS trg_mouvement_apres_insertion;
+DROP TRIGGER IF EXISTS trg_mouvement_immuable_maj;
+DROP TRIGGER IF EXISTS trg_mouvement_immuable_suppression;
+DROP TRIGGER IF EXISTS trg_portefeuille_coherence;
+
+CREATE TRIGGER trg_mouvement_avant_insertion
+BEFORE INSERT ON mouvement
+FOR EACH ROW
+WHEN NOT EXISTS (SELECT 1 FROM portefeuille WHERE etudiant_id = NEW.etudiant_id)
+  OR (SELECT disponible FROM portefeuille WHERE etudiant_id = NEW.etudiant_id) + NEW.effet_disponible < 0
+  OR (SELECT bloque FROM portefeuille WHERE etudiant_id = NEW.etudiant_id) + NEW.effet_bloque < 0
+BEGIN
+    SELECT RAISE(ABORT, 'Solde insuffisant pour cette opération.');
+END;
+
+CREATE TRIGGER trg_mouvement_apres_insertion
+AFTER INSERT ON mouvement
+FOR EACH ROW
+BEGIN
+    UPDATE portefeuille
+       SET disponible = disponible + NEW.effet_disponible,
+           bloque     = bloque + NEW.effet_bloque
+     WHERE etudiant_id = NEW.etudiant_id;
+END;
+
+CREATE TRIGGER trg_mouvement_immuable_maj
+BEFORE UPDATE ON mouvement
+FOR EACH ROW
+BEGIN
+    SELECT RAISE(ABORT, 'Un mouvement de crédits est définitif.');
+END;
+
+CREATE TRIGGER trg_mouvement_immuable_suppression
+BEFORE DELETE ON mouvement
+FOR EACH ROW
+BEGIN
+    SELECT RAISE(ABORT, 'Un mouvement de crédits ne peut pas être supprimé.');
+END;
+
+-- Même une écriture SQL directe ne peut pas désynchroniser le cache du livret.
+CREATE TRIGGER trg_portefeuille_coherence
+BEFORE UPDATE OF disponible, bloque ON portefeuille
+FOR EACH ROW
+WHEN NEW.disponible <> (SELECT COALESCE(SUM(effet_disponible), 0) FROM mouvement WHERE etudiant_id = NEW.etudiant_id)
+  OR NEW.bloque <> (SELECT COALESCE(SUM(effet_bloque), 0) FROM mouvement WHERE etudiant_id = NEW.etudiant_id)
+BEGIN
+    SELECT RAISE(ABORT, 'Le portefeuille doit rester cohérent avec son livret de mouvements.');
 END;

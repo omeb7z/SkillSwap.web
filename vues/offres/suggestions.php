@@ -11,7 +11,8 @@
 <?php endif; ?>
 
 <?php if ($suggestions): ?>
-  <div class="grille g-auto"><?php foreach ($suggestions as $o) echo carte_offre($o, $o['raison'], $o['exacte']); ?></div>
+  <div class="grille g-auto"><?php foreach ($suggestions as $o) echo carte_offre($o, $o['raison'],
+      $o['exacte'], isset($favoris[(int) $o['id']]), '/suggestions'); ?></div>
 <?php elseif (!$recherchees): ?>
   <div class="vide">
     <span aria-hidden="true"><?= icone('etincelle', 32) ?></span>

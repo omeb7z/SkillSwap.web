@@ -1,11 +1,19 @@
 <?php
-$solde = (new ServiceComptes(App::db()))->portefeuille((int) $utilisateur['id']) ?? ['disponible' => 0, 'bloque' => 0];
+$solde = $solde ?? (new ServiceComptes(App::db()))->portefeuille((int) $utilisateur['id'])
+    ?? ['disponible' => 0, 'bloque' => 0];
 $echelle = max((int) $solde['disponible'] + (int) $solde['bloque'], 6);
 $hHaut = round($solde['disponible'] / $echelle * 100) * 1.16;
 $hBas = round($solde['bloque'] / $echelle * 100) * 1.16;
 ?>
 <div class="entete"><div><h1>Mon portefeuille de temps</h1>
-  <p>1 crédit = 1 heure. Le sable du haut est disponible ; celui qui s'écoule est réservé pour des séances acceptées.</p></div></div>
+  <p>1 crédit = 1 heure. Le sable du haut est disponible ; celui qui s'écoule est réservé pour des séances acceptées.</p></div>
+  <div class="actions">
+    <a class="bouton second" href="<?= e(url('/catalogue')) ?>"><?= icone('recherche', 17) ?> Trouver une séance</a>
+    <a class="bouton" href="<?= e(url('/offres/nouvelle')) ?>"><?= icone('plus', 17) ?> Proposer une séance</a>
+  </div>
+</div>
+
+<p class="note-ledger"><?= icone('info', 15) ?> Chaque mouvement est inscrit dans un grand livre append-only. Le solde affiché est recalculé depuis cet historique : il ne peut pas être modifié directement.</p>
 
 <div class="panneau coffre">
   <svg class="sablier" viewBox="0 0 200 290" role="img"
@@ -57,5 +65,8 @@ $hBas = round($solde['bloque'] / $echelle * 100) * 1.16;
       </tbody>
     </table>
   </div>
-  <?php else: ?><div class="vide"><p>Aucun mouvement pour l'instant.</p></div><?php endif; ?>
+  <?php else: ?><div class="vide"><span aria-hidden="true"><?= icone('portefeuille', 32) ?></span>
+      <p>Aucun mouvement pour l’instant. Le bonus de bienvenue de <?= (int) ($creditsBienvenue ?? 0) ?> h
+        est attribué après vérification de votre statut étudiant, puis chaque séance réalisée ajoute ou retire des heures.</p>
+      <a class="bouton petit" href="<?= e(url('/catalogue')) ?>">Trouver une première séance</a></div><?php endif; ?>
 </div>
