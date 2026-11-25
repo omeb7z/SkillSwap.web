@@ -186,6 +186,21 @@ La version 4 ajoute ou étend, sans destruction :
 - badges, rappels et métadonnées de notification ;
 - index, contraintes de cohérence et 12 déclencheurs de protection.
 
+### Correctifs v4.1
+
+- le bonus de **2 heures** est réservé aux étudiants vérifiés et actifs ; il est
+  désormais régularisé automatiquement à la connexion ou à l’ouverture du
+  tableau de bord pour les comptes créés avant l’activation du bonus, sans
+  jamais créer de second crédit ;
+- le catalogue distingue correctement « aucun filtre actif » de « aucun
+  résultat » et propose de compléter un brouillon existant lorsqu’il est vide ;
+- l’écran de gestion d’une offre indique clairement les éléments manquants et
+  n’affiche le bouton **Publier** que lorsque l’offre est complète ;
+- le voile du menu mobile est presque opaque, avec un verrouillage du
+  défilement arrière-plan, pour supprimer l’effet de texte gris sur fond sombre ;
+- la barre latérale mobile masque sa barre de défilement native, qui chevauchait
+  le bouton de fermeture et créait une bande claire sur la droite.
+
 ## Sécurité
 
 - mots de passe hachés avec `password_hash()` et vérifiés avec

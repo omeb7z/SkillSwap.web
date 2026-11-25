@@ -7,6 +7,9 @@ final class EtudiantControleur extends Controleur
     {
         $u = Securite::exigerEtudiant();
         $uid = (int) $u['id'];
+        // Filet de sécurité pour les comptes vérifiés antérieurs au bonus :
+        // l'opération est idempotente et ne crédite qu'une seule fois.
+        $this->svcComptes()->attribuerBienvenue($uid);
         $this->svcNotifications()->envoyerRappels();
         $this->svcNotifications()->envoyerEmailsEnAttente();
         $this->svcBadges()->mettreAJour($uid);
@@ -164,6 +167,7 @@ final class EtudiantControleur extends Controleur
     public function portefeuille(): never
     {
         $u = Securite::exigerEtudiant();
+        $this->svcComptes()->attribuerBienvenue((int) $u['id']);
         $mouvements = $this->svcComptes()->historique((int) $u['id']);
         // Solde « après opération » ligne par ligne, du plus ancien au plus récent (effet livret)
         $total = 0;

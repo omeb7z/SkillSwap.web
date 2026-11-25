@@ -150,6 +150,20 @@ test('rg01_courriel_unique_et_bienvenue_unique', function (Env $e) {
     echoue(fn() => $e->comptes->inscrire('Xavier', 'Sara', 'SARA@test.ma', MDP, MDP, 'GI'), 'déjà utilisée');
     egal(1, (int) $e->db->valeur("SELECT COUNT(*) FROM mouvement WHERE type = 'BIENVENUE' AND etudiant_id = ?", [$e->u['Sara']]));
 });
+test('bonus_bienvenue_reserve_aux_etudiants_verifies_et_regularise', function (Env $e) {
+    $credits = max(0, (int) App::config()['welcome_credits']);
+    $uid = $e->comptes->inscrire('Sans', 'Bonus', 'sans-bonus@exemple.ma', MDP, MDP, 'DUT GI');
+    egal([0, 0], [(int) $e->comptes->portefeuille($uid)['disponible'],
+        (int) $e->comptes->portefeuille($uid)['bloque']], 'bonus avant vérification');
+    egal(false, $e->comptes->attribuerBienvenue($uid), 'bonus versé à un compte non vérifié');
+
+    $e->db->executer('UPDATE utilisateur SET verifie = 1, verifie_le = ? WHERE id = ?',
+        [Horloge::maintenantTxt($e->db), $uid]);
+    egal($credits > 0, $e->comptes->attribuerBienvenue($uid), 'bonus non versé après vérification');
+    egal(false, $e->comptes->attribuerBienvenue($uid), 'bonus versé deux fois');
+    egal([$credits, 0], [(int) $e->comptes->portefeuille($uid)['disponible'],
+        (int) $e->comptes->portefeuille($uid)['bloque']], 'solde après régularisation');
+});
 test('authentification_variantes', function (Env $e) {
     egal($e->u['Sara'], (int) $e->comptes->authentifier('sara@test.ma', MDP)['id']);
     echoue(fn() => $e->comptes->authentifier('sara@test.ma', 'mauvais1'), 'Identifiants incorrects');
@@ -172,6 +186,36 @@ test('recherche_resultats_et_aucune_correspondance', function (Env $e) {
     egal(1, count($e->offres->rechercher(['q' => 'Python'])));
     egal(0, count($e->offres->rechercher(['q' => 'Cobol'])));
     egal(0, count($e->offres->rechercher(['mode' => 'DISTANCE'])));
+});
+test('catalogue_vide_non_filtre_et_cta_brouillon', function (Env $e) {
+    // Catalogue réellement vide : aucune offre publiée, mais un brouillon
+    // appartenant à l'étudiante connectée.
+    $e->db->executer("UPDATE offre SET etat = 'ARCHIVEE'");
+    $e->offres->enregistrerOffre($e->u['Sara'], [
+        'titre' => 'Brouillon catalogue', 'competence_id' => 1,
+        'description' => 'Une description suffisamment longue.', 'niveau' => 'DEBUTANT',
+        'duree' => 1, 'mode' => 'PRESENTIEL',
+    ]);
+    [$serveur, $B] = demarrerServeur($e);
+    try {
+        connecterHttp($B, 'sara@test.ma', MDP, $cookie);
+        [$code, $html] = http('GET', "$B/catalogue", [], $cookie);
+        egal(200, $code, 'catalogue vide');
+        verifier(!str_contains($html, 'Aucune offre ne correspond'), 'catalogue vide présenté comme filtré');
+        verifier(str_contains($html, 'Votre offre attend'), 'invitation à publier le brouillon absente');
+        verifier(str_contains($html, 'Compléter et publier'), 'lien de publication du brouillon absent');
+
+        [$code, $html] = http('GET', "$B/catalogue?tri=recent", [], $cookie);
+        egal(200, $code, 'catalogue trié');
+        verifier(!str_contains($html, 'Aucune offre ne correspond'), 'le tri seul est présenté comme un filtre');
+        verifier(str_contains($html, 'Votre offre attend'), 'invitation au brouillon absente avec tri');
+
+        [$code, $html] = http('GET', "$B/catalogue?q=Cobol", [], $cookie);
+        egal(200, $code, 'catalogue filtré');
+        verifier(str_contains($html, 'Aucune offre ne correspond'), 'une vraie recherche vide n’est pas signalée');
+    } finally {
+        arreterServeur($serveur);
+    }
 });
 test('suggestions_exacte_puis_categorie', function (Env $e) {
     $e->offre('Sara', [$e->h(2)]);                     // Python

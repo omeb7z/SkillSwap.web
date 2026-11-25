@@ -27,6 +27,9 @@
             <?php else: ?>
               <span><?= (int) $o['futurs'] ?> créneau(x) à venir</span>
               <?php if ($o['demandes']): ?><a class="etat attente" href="<?= e(url('/demandes')) ?>"><?= (int) $o['demandes'] ?> demande(s)</a><?php else: ?><span>Aucune demande en attente</span><?php endif; ?>
+              <?php if (($o['etat'] ?? '') === 'BROUILLON' && (int) $o['futurs'] === 0): ?>
+                <span class="discret">Ajoutez un créneau futur pour pouvoir publier.</span>
+              <?php endif; ?>
             <?php endif; ?>
           </div>
         </div>

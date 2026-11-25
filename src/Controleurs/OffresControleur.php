@@ -11,13 +11,28 @@ final class OffresControleur extends Controleur
             'duree' => $this->get('duree'), 'tri' => $this->get('tri') ?: 'pertinence'];
         $resultats = $this->svcOffres()->rechercher($f);
         $favoris = $u['role'] === 'ETUDIANT' ? $this->svcFavoris()->idsOffres((int) $u['id']) : [];
-        $actifs = $f;
-        if (($actifs['tri'] ?? 'pertinence') === 'pertinence') {
-            unset($actifs['tri']);
+        // Détection explicite : un tableau filtré peut contenir des valeurs
+        // considérées comme « vides » par array_filter et afficher à tort
+        // l'état « aucun résultat » alors qu'aucun filtre n'est actif.
+        // Le tri n'est pas un critère de recherche : le modifier seul ne doit
+        // pas transformer un catalogue vide en « aucune correspondance ».
+        $rechercheActive = $f['q'] !== ''
+            || $f['categorie'] !== null
+            || $f['niveau'] !== ''
+            || $f['mode'] !== ''
+            || $f['date'] !== ''
+            || $f['duree'] !== '';
+        $brouillons = [];
+        if ($u['role'] === 'ETUDIANT') {
+            foreach ($this->svcOffres()->offresDe((int) $u['id']) as $offre) {
+                if (($offre['etat'] ?? '') === 'BROUILLON') {
+                    $brouillons[] = $offre;
+                }
+            }
         }
         vue('offres/catalogue', ['titre' => 'Catalogue', 'resultats' => $resultats, 'f' => $f,
-            'favoris' => $favoris,
-            'categories' => $this->svcCatalogue()->categories(true), 'rechercheActive' => (bool) array_filter($actifs)]);
+            'favoris' => $favoris, 'brouillons' => $brouillons,
+            'categories' => $this->svcCatalogue()->categories(true), 'rechercheActive' => $rechercheActive]);
     }
 
     public function suggestions(): never

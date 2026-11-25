@@ -934,14 +934,24 @@ form.actions .saisie-competence { flex: 1 1 180px; width: auto; min-width: 0; }
     width: min(86vw, 330px); transform: translateX(-105%);
     transition: transform .23s ease; box-shadow: var(--ombre-forte);
     padding-top: max(18px, env(safe-area-inset-top));
+    border-right: 1px solid rgba(255, 255, 255, .14);
+    scrollbar-gutter: stable;
   }
   body.menu-ouvert .barre { transform: translateX(0); }
   .barre .fermer-menu { display: inline-grid; }
   .voile {
     display: block; position: fixed; inset: 0; z-index: 55; border: 0; padding: 0;
-    background: rgba(7, 6, 15, .55); opacity: 0; pointer-events: none; transition: opacity .2s ease;
+    /* Scrim presque opaque : le contenu derrière le menu ne doit plus
+       apparaître comme du texte gris sur fond sombre. */
+    background: rgba(5, 4, 12, .93); opacity: 0; pointer-events: none;
+    touch-action: none;
+    transition: opacity .2s ease;
   }
+  body.menu-ouvert { overflow: hidden; }
   body.menu-ouvert .voile { opacity: 1; pointer-events: auto; }
+  @media (prefers-reduced-transparency: reduce) {
+    .voile { background: rgba(5, 4, 12, .97); }
+  }
   .barre-mobile {
     position: sticky; top: 0; z-index: 40;
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -2530,7 +2540,12 @@ tbody tr:hover { background: var(--primaire-pale); }
     height: auto;
     border-radius: 0 28px 28px 0;
     border-left: 0;
+    /* Sur mobile, la barre de défilement native est masquée : elle
+       chevauchait le bouton de fermeture et créait une bande claire. */
+    scrollbar-width: none;
+    scrollbar-gutter: auto;
   }
+  .barre::-webkit-scrollbar { width: 0; height: 0; }
   body.page-connectee .assistant { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
   body.menu-ouvert .assistant { opacity: 0; pointer-events: none; }
   .contenu { padding-top: 28px; }

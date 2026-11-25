@@ -143,12 +143,20 @@ $retour = '/offres/' . (int) $o['id'];
     <?php if ($proprietaire): ?>
       <div class="panneau">
         <h3>Gérer l'offre</h3>
-        <?php if ($o['etat'] !== 'PUBLIEE' && $manque && !(int) $o['masquee']): ?>
-          <p class="discret">Pour publier, il manque : <?= e(implode(', ', $manque)) ?>.</p>
+        <?php if ($o['etat'] !== 'PUBLIEE' && !(int) $o['masquee']): ?>
+          <?php if ($manque): ?>
+            <p class="discret">Votre offre est en brouillon. Pour la publier, complétez :
+              <b><?= e(implode(', ', $manque)) ?></b>.</p>
+            <?php if (in_array('au moins un créneau futur', $manque, true)): ?>
+              <a class="bouton petit second" href="#creneaux">Ajouter un créneau</a>
+            <?php endif; ?>
+          <?php else: ?>
+            <p class="discret">Tout est prêt : publiez l’offre pour la rendre visible dans le catalogue.</p>
+          <?php endif; ?>
         <?php endif; ?>
         <div class="actions">
           <a class="bouton second" href="<?= e(url('/offres/' . $o['id'] . '/modifier')) ?>">Modifier</a>
-          <?php if ($o['etat'] !== 'PUBLIEE' && !(int) $o['masquee']): ?>
+          <?php if ($o['etat'] !== 'PUBLIEE' && !(int) $o['masquee'] && !$manque): ?>
             <form class="enligne" method="post" action="<?= e(url('/offres/' . $o['id'] . '/publier')) ?>"><?= csrf_champ() ?><button class="bouton" type="submit">Publier</button></form>
           <?php endif; ?>
           <?php if ($o['etat'] !== 'ARCHIVEE'): ?>

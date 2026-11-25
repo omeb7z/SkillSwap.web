@@ -69,15 +69,35 @@
   <?php if ($resultats): ?>
     <div class="grille g-auto"><?php foreach ($resultats as $o) echo carte_offre($o, null, false,
         isset($favoris[(int) $o['id']]), '/catalogue'); ?></div>
-  <?php else: ?>
+  <?php elseif ($rechercheActive): ?>
     <div class="vide">
       <span aria-hidden="true"><?= icone('recherche', 32) ?></span>
-      <h3><?= $rechercheActive ? 'Aucune offre ne correspond à ces critères' : 'Aucune offre pour le moment' ?></h3>
-      <p><?= $rechercheActive
-        ? 'Élargissez la recherche (autre date, autre niveau) ou proposez vous-même une séance sur ce sujet.'
-        : 'Le catalogue est encore vide. Publiez la première séance pour lancer les échanges.' ?></p>
+      <h3>Aucune offre ne correspond à ces critères</h3>
+      <p>Élargissez la recherche (autre date, autre niveau) ou proposez vous-même une séance sur ce sujet.</p>
       <div class="actions" style="justify-content:center">
-        <?php if ($rechercheActive): ?><a class="bouton second" href="<?= e(url('/catalogue')) ?>">Voir toutes les offres</a><?php endif; ?>
+        <a class="bouton second" href="<?= e(url('/catalogue')) ?>">Voir toutes les offres</a>
+        <?php if (isset($utilisateur['role']) && $utilisateur['role'] === 'ETUDIANT'): ?>
+          <a class="bouton" href="<?= e(url('/offres/nouvelle')) ?>">Proposer une séance</a>
+        <?php endif; ?>
+      </div>
+    </div>
+  <?php elseif (!empty($brouillons)): ?>
+    <div class="vide">
+      <span aria-hidden="true"><?= icone('offre', 32) ?></span>
+      <h3>Votre offre attend d’être publiée</h3>
+      <p>« <?= e($brouillons[0]['titre']) ?> » est en brouillon. Ajoutez un créneau futur puis publiez-la
+        pour qu’elle apparaisse dans le catalogue.</p>
+      <div class="actions" style="justify-content:center">
+        <a class="bouton" href="<?= e(url('/offres/' . (int) $brouillons[0]['id'])) ?>">Compléter et publier</a>
+        <a class="bouton second" href="<?= e(url('/mes-offres')) ?>">Mes publications</a>
+      </div>
+    </div>
+  <?php else: ?>
+    <div class="vide">
+      <span aria-hidden="true"><?= icone('offre', 32) ?></span>
+      <h3>Aucune offre pour le moment</h3>
+      <p>Le catalogue est encore vide. Publiez la première séance pour lancer les échanges.</p>
+      <div class="actions" style="justify-content:center">
         <?php if (isset($utilisateur['role']) && $utilisateur['role'] === 'ETUDIANT'): ?>
           <a class="bouton" href="<?= e(url('/offres/nouvelle')) ?>">Proposer une séance</a>
         <?php elseif (!isset($utilisateur['id'])): ?>

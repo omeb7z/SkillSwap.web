@@ -92,6 +92,9 @@ final class AuthControleur extends Controleur
             if ($erreurs === []) {
                 [$ok, $u] = $this->tenter(fn() => $this->svcComptes()->authentifier($this->post('email'), $this->post('mot_de_passe')));
                 if ($ok) {
+                    // Régularise les comptes vérifiés créés avant l'activation
+                    // du bonus : ils reçoivent leurs 2 h à la première connexion.
+                    $this->svcComptes()->attribuerBienvenue((int) $u['id']);
                     Securite::connecter($u);
                     flash('succes', "Bonjour {$u['prenom']} !");
                     $suivant = chemin_interne($this->get('suivant'), '/');

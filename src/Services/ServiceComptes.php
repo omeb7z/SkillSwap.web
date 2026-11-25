@@ -29,10 +29,18 @@ final class ServiceComptes extends Service
     /**
      * Attribue le bonus de bienvenue une seule fois. Le portefeuille existe
      * déjà ; l'insertion du mouvement met à jour le cache via le déclencheur.
+     *
+     * Seuls les étudiants vérifiés et actifs y ont droit. La méthode peut donc
+     * être appelée sans risque à la connexion ou à l'ouverture du tableau de
+     * bord pour régulariser les comptes créés avant l'activation du bonus.
      */
     public function attribuerBienvenue(int $uid): bool
     {
         if ($this->creditsBienvenue() <= 0) {
+            return false;
+        }
+        $u = $this->db->un('SELECT role, verifie, actif FROM utilisateur WHERE id = ?', [$uid]);
+        if ($u === null || $u['role'] !== 'ETUDIANT' || !(int) $u['verifie'] || !(int) $u['actif']) {
             return false;
         }
         $deja = (bool) $this->db->valeur(
@@ -40,7 +48,16 @@ final class ServiceComptes extends Service
         if ($deja) {
             return false;
         }
-        $this->mouvement($uid, 'BIENVENUE', $this->creditsBienvenue(), null, 'Crédits de bienvenue');
+        try {
+            $this->mouvement($uid, 'BIENVENUE', $this->creditsBienvenue(), null, 'Crédits de bienvenue');
+        } catch (ErreurMetier $e) {
+            // Deux requêtes simultanées ont déjà créé le mouvement : le solde
+            // est correct, on ne transforme pas la connexion en erreur.
+            if (str_contains($e->getMessage(), 'déjà été effectuée')) {
+                return false;
+            }
+            throw $e;
+        }
         $this->db->executer('UPDATE portefeuille SET bienvenue_attribuee = 1 WHERE etudiant_id = ?', [$uid]);
         return true;
     }
