@@ -1218,7 +1218,8 @@ test('phase4_http_pwa_et_page_bienvenue', function (Env $e) {
 
         [$code, $sw] = http('GET', "$B/sw.js");
         egal(200, $code, 'service worker HTTP');
-        verifier(str_contains($sw, 'skillswap-public-v8') && str_contains($sw, 'offline.html'), 'service worker HTTP incomplet');
+        verifier(preg_match('/const VERSION_CACHE = "skillswap-public-v\d+";/', $sw) === 1
+            && str_contains($sw, 'offline.html'), 'service worker HTTP incomplet');
 
         [$code, $offline] = http('GET', "$B/offline.html");
         egal(200, $code, 'page hors ligne HTTP');
