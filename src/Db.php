@@ -1,15 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/**
- * Accès à la base SQLite (PDO) et gestion des transactions.
- *
- * Chaque opération métier s'exécute dans transaction(), qui ouvre un
- * « BEGIN IMMEDIATE » : SQLite pose le verrou d'écriture dès le début.
- * Deux clics simultanés sur « Accepter » ou « Confirmer » sont donc
- * sérialisés : le second voit l'état laissé par le premier et échoue
- * proprement (ni double transfert, ni double attribution).
- */
+
 final class Db
 {
     private int $profondeur = 0;
@@ -28,13 +20,11 @@ final class Db
         try {
             $pdo->exec('PRAGMA journal_mode = WAL');
         } catch (PDOException) {
-            // Hébergement sans WAL (système de fichiers restreint) : le mode
-            // rollback classique reste parfaitement valide.
+            
             try {
                 $pdo->exec('PRAGMA journal_mode = DELETE');
             } catch (PDOException) {
-                // Certains hébergeurs refusent même de changer ce pragma ;
-                // la base fonctionne alors avec son mode par défaut.
+                
             }
         }
         $verif = $pdo->query('PRAGMA foreign_keys');
@@ -53,10 +43,9 @@ final class Db
         $this->pdo->exec($sql);
     }
 
-    /** Exécute $operation dans une transaction exclusive : tout ou rien. */
     public function transaction(callable $operation): mixed
     {
-        if ($this->profondeur > 0) {           // transaction imbriquée : on réutilise l'englobante
+        if ($this->profondeur > 0) {           
             return $operation();
         }
         $this->pdo->exec('BEGIN IMMEDIATE');
@@ -69,7 +58,6 @@ final class Db
             try {
                 $this->pdo->exec('ROLLBACK');
             } catch (Throwable) {
-                // La transaction a déjà été annulée par SQLite.
             }
             throw $e;
         } finally {
@@ -77,7 +65,6 @@ final class Db
         }
     }
 
-    /** Exécute une requête d'écriture et retourne le nombre de lignes modifiées. */
     public function executer(string $sql, array $params = []): int
     {
         $st = $this->pdo->prepare($sql);
