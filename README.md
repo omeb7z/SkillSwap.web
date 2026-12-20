@@ -1,4 +1,4 @@
-# SkillSwap Campus — site web
+# SkillSwap Campus — site web d'echange de competace sans utiliser d'argant
 
 SkillSwap Campus est une banque du temps pour les étudiants de l’EST Béni
 Mellal : une heure de savoir donnée vaut une heure de savoir reçue, sans
