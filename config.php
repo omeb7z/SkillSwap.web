@@ -1,13 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/**
- * Configuration de SkillSwap Campus.
- *
- * Toutes les valeurs sensibles ou dépendantes du déploiement passent par des
- * variables d'environnement. Les valeurs par défaut permettent de lancer
- * l'application en local sans fichier .env.
- */
+
 $env = static function (string $cle, ?string $defaut = null): ?string {
     $valeur = getenv($cle);
     return ($valeur === false || trim($valeur) === '') ? $defaut : trim($valeur);
@@ -37,8 +31,7 @@ $liste = static function (string $cle, array $defaut = []) use ($env): array {
 return [
     'database' => $env('SKILLSWAP_DB') ?: __DIR__ . '/data/skillswap.db',
 
-    // Un compte créé avec une adresse de ces domaines est vérifié
-    // automatiquement (établissement / messagerie universitaire).
+   
     'institutional_domains' => $liste('SKILLSWAP_INSTITUTIONAL_DOMAINS', []),
     'auto_verify_all' => $booleen('SKILLSWAP_AUTO_VERIFY_ALL', false),
     'welcome_credits' => max(0, min(20, $entier('SKILLSWAP_WELCOME_CREDITS', 2))),
