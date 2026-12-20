@@ -1,6 +1,4 @@
-/* SkillSwap Campus — service worker minimal.
-   Il ne met en cache que la page de secours et les ressources publiques.
-   Les pages authentifiées et les réponses PHP ne sont jamais conservées. */
+
 "use strict";
 
 const VERSION_CACHE = "skillswap-public-v9";
@@ -38,7 +36,6 @@ self.addEventListener("install", function (event) {
         const reponse = await fetch(url, { cache: "reload" });
         if (reponse.ok) await cache.put(url, reponse);
       } catch (erreur) {
-        /* Une ressource manquante ne doit pas empêcher l'installation. */
       }
     }));
     await self.skipWaiting();
@@ -62,8 +59,6 @@ self.addEventListener("fetch", function (event) {
   const url = new URL(requete.url);
   if (url.origin !== self.location.origin) return;
 
-  /* Navigation : toujours le réseau. En cas de panne, seule la page de
-     secours statique est renvoyée — jamais une page connectée. */
   if (requete.mode === "navigate" || requete.destination === "document") {
     event.respondWith((async function () {
       try {
