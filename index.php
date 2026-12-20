@@ -1,19 +1,12 @@
 <?php
 declare(strict_types=1);
 
-/**
- * Contrôleur frontal : toutes les requêtes dynamiques passent ici.
- *
- * L'application est prévue pour être déposée telle quelle dans htdocs/
- * (ou dans un sous-dossier) chez un hébergeur Apache/PHP sans shell.
- */
+
 
 require __DIR__ . '/src/Erreurs.php';
 Erreurs::initialiser(__DIR__);
 
-// Serveur intégré de PHP : seuls les fichiers statiques explicitement
-// autorisés sont servis directement. On ne laisse jamais PHP servir un
-// fichier source, une base ou un script.
+
 if (PHP_SAPI === 'cli-server') {
     $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
     $fichiersPwa = ['/manifest.webmanifest', '/sw.js', '/offline.html'];
@@ -23,7 +16,6 @@ if (PHP_SAPI === 'cli-server') {
             || in_array($uri, $fichiersPwa, true)
             || preg_match('#^/apk/[A-Za-z0-9._-]+\.apk$#i', $uri)
             || preg_match('#^/icons/[A-Za-z0-9._-]+\.(?:png|svg|ico|webp)$#i', $uri))) {
-        // Le serveur intégré ne connaît pas toujours le type MIME du manifeste.
         if ($uri === '/manifest.webmanifest') {
             header('Content-Type: application/manifest+json; charset=utf-8');
         }
@@ -166,7 +158,7 @@ try {
 
     [$classe, $action, $parametres] = $dispatch;
     (new $classe())->$action(...$parametres);
-    throw new ErreurHttp(404); // un contrôleur doit toujours terminer par vue() ou rediriger()
+    throw new ErreurHttp(404); 
 } catch (ErreurHttp $e) {
     Erreurs::afficher($e->codeHttp);
 } catch (AccesRefuse $e) {
